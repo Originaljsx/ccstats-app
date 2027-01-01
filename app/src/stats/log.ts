@@ -126,8 +126,8 @@ export const NO_SHIELDS: PlayerLogStat = {
   by: {},
 };
 
-/** Cost of Recuperate. */
-export const RECUPERATE_MP = 2500;
+/** What Recuperate and Purify cost. */
+export const RECUPERATE_MP = 2000;
 const GUARD_RECAST_S = 30;
 
 /**

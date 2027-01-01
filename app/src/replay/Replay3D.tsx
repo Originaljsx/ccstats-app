@@ -16,6 +16,7 @@ import {
   font,
   gameIcon,
   gaugeOf,
+  mpColor,
   overheadAt,
   type ViewProps,
 } from './draw';
@@ -516,6 +517,7 @@ const newPawn = (scene: THREE.Scene, actor: Actor) => {
         life,
         Math.round((state.hp / (state.maxHp || 1)) * 50),
         Math.round(state.mp / 500),
+        mpColor(state.mp),
         state.shield,
         gaugeOf(actor, state, t)?.toFixed(2),
         overhead.lastUse?.src,

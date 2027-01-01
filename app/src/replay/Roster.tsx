@@ -4,7 +4,7 @@ import { iconUrl } from '../stats/gameData';
 import { Hover, JobIcon } from '../stats/imgui';
 import { CC, withAlpha } from '../stats/match';
 import { getSettings } from '../stats/settings';
-import { MP, RED, SHIELD, gaugeOf, limitGaugeColor } from './draw';
+import { RED, SHIELD, gaugeOf, limitGaugeColor, mpColor } from './draw';
 import {
   GUARDIAN_ACTION_ICON,
   GUARD_ACTION_ICON,
@@ -144,7 +144,12 @@ const Bars = ({
             color={actor.color}
           />
           <Bar from={0} to={1.5} value={state.shield / 100} color={SHIELD} />
-          <Bar from={5} to={7} value={state.mp / 10000} color={MP} />
+          <Bar
+            from={5}
+            to={7}
+            value={state.mp / 10000}
+            color={mpColor(state.mp)}
+          />
         </>
       )}
     </div>

@@ -1,6 +1,7 @@
 /** Shared by the 2D and 3D replay. */
 import type { Object3D } from 'three';
 import { getAction, iconUrl } from '../stats/gameData';
+import { RECUPERATE_MP } from '../stats/log';
 import { getJob } from '../stats/match';
 import {
   SIGN_ICONS,
@@ -36,7 +37,9 @@ export type ViewProps = {
 export const RED = '#e0453c';
 export const CRYSTAL = '#7fe9ff';
 export const SHIELD = '#ffe97f';
-export const MP = '#22d3c5';
+/** Gray if it's too low for Recuperate. */
+export const mpColor = (mp: number) =>
+  mp < RECUPERATE_MP ? '#a9aeb5' : '#22d3c5';
 /** Brighter when full. */
 export const limitGaugeColor = (gauge: number) =>
   gauge >= 1 ? '#ffe34f' : '#dc8c1e';
@@ -116,7 +119,7 @@ export const drawBars = (
   if (!isAlive) return top;
   bar(0, 4.5, state.hp / (state.maxHp || 1), color);
   bar(0, 2, state.shield / 100, SHIELD);
-  bar(5, 7, state.mp / 10000, MP);
+  bar(5, 7, state.mp / 10000, mpColor(state.mp));
   return top;
 };
 
