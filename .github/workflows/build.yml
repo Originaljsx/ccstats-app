@@ -62,6 +62,9 @@ jobs:
         run: |
           gh release view test || gh release create test --prerelease --title 'Test build' --notes 'The newest build of main.'
           $files = Get-ChildItem target\release\bundle\nsis\*-setup.exe, smoke.png, smoke.txt -ErrorAction SilentlyContinue
+          foreach ($asset in (gh release view test --json assets --jq '.assets[].name')) {
+            if ($asset -notin $files.Name) { gh release delete-asset test $asset --yes }
+          }
           gh release upload test $files.FullName --clobber
       - name: Publish a new version
         env:
