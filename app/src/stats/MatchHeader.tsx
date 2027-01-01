@@ -106,7 +106,7 @@ const MatchHeader = ({
       </div>
       {match.estimated && (
         <div className="im-disabled text-center mt-2">
-          {t('Scores are added up from the log and can be a few percent off.')}
+          {t('Scores are added up from the log and can be slightly off.')}
         </div>
       )}
       <div className={compact ? 'my-2' : 'my-4'}>

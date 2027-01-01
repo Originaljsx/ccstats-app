@@ -364,7 +364,12 @@ export const StatusIcon = ({
 
 export const MedkitIcon = () => (
   // Its corners reach past the square, as in the plugin.
-  <img className="-m-[10px] max-w-none" src="icons/medkit.webp" alt="" width={44} />
+  <img
+    className="-m-[10px] max-w-none"
+    src="icons/medkit.webp"
+    alt=""
+    width={44}
+  />
 );
 
 export type ImColumn<T> = {

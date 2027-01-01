@@ -33,8 +33,8 @@ export type PlayerStats = {
   amplified?: { total: number; by: Amounts };
   healed?: HealingStat;
   uses?: AbilityUses;
-  /** Estimates, see totals.ts. */
-  scores?: Scores;
+  /** Added up from the log, so not always what the game shows. */
+  scores?: Scores & { hpRestored: number };
   abilities?: AbilityTotals[];
 };
 
@@ -180,13 +180,18 @@ const createTrackers = (start: number) => {
     };
     const stats: Record<string, PlayerStats> = {};
     for (const id of new Set(Object.values(by).flatMap(Object.keys))) {
+      const { scores, abilities } = by.totals[id] ?? {};
       stats[id] = {
         shields: by.shields[id],
         mitigated: by.mitigated[id],
         amplified: by.amplified[id],
         healed: by.healed[id],
         uses: by.uses[id],
-        ...by.totals[id],
+        scores: scores && {
+          ...scores,
+          hpRestored: by.healed[id]?.total ?? 0,
+        },
+        abilities,
       };
     }
     return {

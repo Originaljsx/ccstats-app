@@ -239,7 +239,7 @@ export const LIMIT_BREAKS: ReadonlySet<number> = new Set([
 /** Same player and action within this time is one use. */
 const MERGE_MS = 1500;
 
-type Applied = { src: string; stacks: number };
+export type Applied = { src: string; stacks: number };
 type StatusOn = Applied & { until: number };
 type Active = Iterable<readonly [number, Applied]>;
 type Share = { src: string; status: number; amount: number };
@@ -300,6 +300,26 @@ export const splitAmplification = (
     // exp(-weights) = 1 / product(1 + b)
     (weights) => damage * (1 - Math.exp(-weights)),
   ).filter((s) => s.src !== attacker);
+
+/** What a hit with these on is multiplied by. */
+export const damageFactor = (
+  attacker: string,
+  target: string,
+  onTarget: Active,
+  onAttacker: Active,
+) => {
+  const active = { target: onTarget, attacker: onAttacker };
+  const product = (modifiers: typeof MITIGATION, sign: 1 | -1) =>
+    split(
+      modifiers,
+      active,
+      (_, on, m) =>
+        !m.sourceOnly || on.src === (m.on === 'target' ? attacker : target),
+      (by) => Math.log(1 + sign * by),
+      (weights) => weights,
+    ).reduce((sum, s) => sum + s.amount, 0);
+  return Math.exp(product(MITIGATION, -1) + product(AMPLIFICATION, 1));
+};
 
 export type KeyAction = {
   /** Epoch ms. */

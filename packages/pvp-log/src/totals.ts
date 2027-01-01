@@ -1,9 +1,8 @@
-/**
- * Scoreboard numbers and ability totals, added up from the log. The game's own
- * scoreboard differs by a few percent: the log misses some damage over time.
- */
+/** Scoreboard numbers and ability totals, added up from the log. */
+import { DotTracker } from './dots';
 import type { LogLine } from './line';
 import {
+  type Effect,
   HEAL,
   MatchTracker,
   STATUS_TARGET,
@@ -13,7 +12,13 @@ import {
   isPlayer,
 } from './tracker';
 
-const ASSIST_MS = 15_000;
+/** Hurting the one who was KO'd, or a status on the one who did it. */
+const ASSIST_MS = 11_000;
+/** The log has the KO this long after the last hit at most. */
+const KO_DELAY_MS = 3000;
+/** Counts as all the HP they had left. Other actions use this for more. */
+const INSTANT_KO = 0x3d;
+const SEITON_TENCHU = new Set([29515, 29516]);
 const NO_EFFECT = new Set([20, 55]);
 
 export type Scores = {
@@ -22,7 +27,6 @@ export type Scores = {
   assists: number;
   damageDealt: number;
   damageTaken: number;
-  hpRestored: number;
 };
 
 export type AbilityTotals = {
@@ -43,8 +47,11 @@ type Totals = {
   abilities: Map<string, AbilityTotals>;
   /** By action ID, who the last use has hit so far. */
   hit: Map<number, Set<string>>;
-  /** Who hurt them, and when. */
+  /** Who hurt them, and when, the latest last. */
   hurtBy: Map<string, number>;
+  /** Who put a status on them, and when. */
+  statusBy: Map<string, number>;
+  foes: Set<string>;
 };
 
 const empty = (): Totals => ({
@@ -54,21 +61,26 @@ const empty = (): Totals => ({
     assists: 0,
     damageDealt: 0,
     damageTaken: 0,
-    hpRestored: 0,
   },
   abilities: new Map(),
   hit: new Map(),
   hurtBy: new Map(),
+  statusBy: new Map(),
+  foes: new Set(),
 });
 
 export class TotalsTracker extends MatchTracker {
   private players = new Map<string, Totals>();
 
+  private dots = new DotTracker();
+
   protected clear() {
     this.players.clear();
+    this.dots.clear();
   }
 
   protected begin() {
+    this.dots.begin();
     for (const totals of this.players.values()) {
       totals.scores = empty().scores;
     }
@@ -98,12 +110,22 @@ export class TotalsTracker extends MatchTracker {
     if (!isPlayer(target)) return;
     const { scores, hurtBy } = this.of(target);
     scores.damageTaken += n;
-    if (source) hurtBy.set(source, t);
+    if (!source) return;
+    hurtBy.delete(source);
+    hurtBy.set(source, t);
+    if (source === target) return;
+    this.of(target).foes.add(source);
+    this.of(source).foes.add(target);
   }
 
   private action(f: LogLine, t: number) {
     const source = this.playerOf(f[2]);
-    if (!source) return;
+    if (!source) {
+      for (const effect of effectsOf(f)) {
+        if (isDamage(effect)) this.hurt(undefined, f[6], effect.amount, t);
+      }
+      return;
+    }
     const id = parseInt(f[4], 16);
     const ability = this.ability(source, id);
     const isUse = Boolean(f[53]) && f[53] !== '0000';
@@ -119,29 +141,42 @@ export class TotalsTracker extends MatchTracker {
       ability.targets += 1;
       ability.impacts += 1;
     }
-    for (const effect of effectsOf(f)) {
-      const { type, amount, reflected } = effect;
-      if (isDamage(effect)) {
-        if (reflected) this.hurt(this.playerOf(target), f[2], amount, t);
-        else {
-          this.hurt(source, target, amount, t);
-          ability.damage += amount;
-        }
-      } else if (type === HEAL) {
-        ability.heal += amount;
-        this.of(source).scores.hpRestored += amount;
-      } else if (reflected) continue;
-      else if (type === STATUS_TARGET) ability.statusHits += 1;
-      else if (NO_EFFECT.has(type)) ability.statusMisses += 1;
-    }
+    for (const effect of effectsOf(f))
+      this.effect(f, t, source, ability, effect);
+  }
+
+  private effect(
+    f: LogLine,
+    t: number,
+    source: string,
+    ability: AbilityTotals,
+    effect: Effect,
+  ) {
+    const target = f[6];
+    const { type, amount, reflected } = effect;
+    if (isDamage(effect)) {
+      if (reflected) {
+        this.hurt(this.playerOf(target), f[2], amount, t);
+        return;
+      }
+      this.hurt(source, target, amount, t);
+      ability.damage += amount;
+    } else if (type === INSTANT_KO && SEITON_TENCHU.has(ability.id)) {
+      this.hurt(source, target, Number(f[24]) || 0, t);
+    } else if (type === HEAL) ability.heal += amount;
+    else if (reflected) return;
+    else if (type === STATUS_TARGET) ability.statusHits += 1;
+    else if (NO_EFFECT.has(type)) ability.statusMisses += 1;
   }
 
   private tick(f: LogLine, t: number) {
     const amount = parseInt(f[6], 16) || 0;
     const source = this.playerOf(f[17]);
     const status = parseInt(f[5], 16) || 0;
-    if (f[4] === 'DoT') this.hurt(source, f[2], amount, t);
-    else if (isPlayer(f[2])) this.of(f[2]).scores.hpRestored += amount;
+    if (f[4] === 'DoT' && !status) {
+      for (const id of this.dots.tick(f[2], amount, t))
+        this.hurt(this.playerOf(id), f[2], 0, t);
+    } else if (f[4] === 'DoT') this.hurt(source, f[2], amount, t);
     if (!source || !status) return;
     const ability = this.ability(source, status, true);
     ability.casts += 1;
@@ -152,25 +187,48 @@ export class TotalsTracker extends MatchTracker {
 
   private died(f: LogLine, t: number) {
     if (!isPlayer(f[2])) return;
+    this.dots.died(f[2]);
     const { scores, hurtBy } = this.of(f[2]);
-    const killer = this.playerOf(f[4]);
+    // The log has no killer when it was damage over time.
+    const killer = this.playerOf(f[4]) ?? [...hurtBy.keys()].at(-1);
     scores.deaths += 1;
     if (killer && killer !== f[2]) this.of(killer).scores.kills += 1;
-    hurtBy.forEach((at, id) => {
-      if (id !== killer && id !== f[2] && t - at < ASSIST_MS) {
-        this.of(id).scores.assists += 1;
-      }
-    });
+    const ko = Math.max(t - KO_DELAY_MS, ...hurtBy.values());
+    for (const [id, { scores: theirs }] of this.players) {
+      if (id === killer || id === f[2]) continue;
+      const hasHurt = ko - (hurtBy.get(id) ?? 0) < ASSIST_MS;
+      if (hasHurt || this.helped(killer, id, ko)) theirs.assists += 1;
+    }
     hurtBy.clear();
   }
 
+  private helped(killer: string | undefined, by: string, t: number) {
+    if (!killer) return false;
+    const { statusBy, foes } = this.of(killer);
+    const isAlly = [...this.of(by).foes].some((id) => foes.has(id));
+    return isAlly && t - (statusBy.get(by) ?? 0) < ASSIST_MS;
+  }
+
+  private gained(f: LogLine, t: number) {
+    this.dots.gained(f, t);
+    const source = this.playerOf(f[5]);
+    if (source && isPlayer(f[7])) this.of(f[7]).statusBy.set(source, t);
+  }
+
   protected line(f: LogLine, t: number) {
-    if (f[0] === '21' || f[0] === '22') this.action(f, t);
-    else if (f[0] === '24') this.tick(f, t);
+    if (f[0] === '21' || f[0] === '22') {
+      this.dots.hit(f, t);
+      this.action(f, t);
+    } else if (f[0] === '24') this.tick(f, t);
     else if (f[0] === '25') this.died(f, t);
+    else if (f[0] === '26') this.gained(f, t);
+    else if (f[0] === '30') this.dots.lost(f, t);
   }
 
   result() {
+    for (const { src, target, amount } of this.dots.hits()) {
+      this.hurt(this.playerOf(src), target, amount);
+    }
     return Object.fromEntries(
       [...this.players].map(([id, { scores, abilities }]) => [
         id,

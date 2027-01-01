@@ -120,8 +120,8 @@ const ja: Record<string, string> = {
   Expand: '開く',
   'Collapse (keeps your place)': 'たたむ(表示位置はそのまま)',
   'Post game statistics unavailable.': '試合結果のデータがありません。',
-  'Scores are added up from the log and can be a few percent off.':
-    'スコアはログから集計したもので、数％の誤差があります。',
+  'Scores are added up from the log and can be slightly off.':
+    'スコアはログから集計しているため、わずかな誤差が出ることがあります。',
   Scoreboard: 'スコアボード',
   Timeline: 'タイムライン',
   Graphs: 'グラフ',
