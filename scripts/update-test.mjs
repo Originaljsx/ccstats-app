@@ -5,9 +5,16 @@ import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const [installer, exe] = process.argv.slice(2);
 const setup = readFileSync(installer);
+process.on('uncaughtException', (error) => {
+  console.log(`::error::${error.message.replaceAll('\n', ' ')}`);
+  process.exit(1);
+});
+
 const files = {
   '/ccstats-setup.exe': setup,
   '/latest.json': JSON.stringify({
@@ -23,12 +30,17 @@ const server = createServer((request, response) => {
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const until = async (what, check) => {
+  let last = 'nothing';
   for (let i = 0; i < 90; i += 1) {
-    const found = await check().catch(() => undefined);
+    const found = await check().catch((error) => {
+      last = error.message;
+    });
     if (found) return found;
     await wait(1000);
   }
-  throw new Error(`Timed out: ${what}. Asked for ${asked.join(' ')}`);
+  throw new Error(
+    `Timed out: ${what}. Last error: ${last}. Asked for: ${asked.join(' ')}. Running: ${await running()}. Exit code: ${app.exitCode}`,
+  );
 };
 
 const running = async () =>
@@ -47,6 +59,8 @@ const app = spawn(exe, {
   env: {
     ...process.env,
     CCSTATS_RELEASES: 'http://127.0.0.1:8123',
+    // The one of the first start can still be in use.
+    WEBVIEW2_USER_DATA_FOLDER: join(tmpdir(), 'ccstats-update-test'),
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9222',
   },
 });
