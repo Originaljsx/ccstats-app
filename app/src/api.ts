@@ -8,10 +8,18 @@ import { trust, parseJson } from './trust';
 import type { Match, MatchStats, MatchTimeline, Replay } from './types';
 
 /** Kept in a file of its own, as it's big. */
-type Details = {
+export type Details = {
   timeline?: MatchTimeline;
   log?: LogPart;
   replay?: Replay | null;
+};
+
+type SiteRequest = {
+  method: string;
+  /** After /api/v1/. */
+  path: string;
+  token: string | null;
+  body: string | null;
 };
 
 const piped = (data: BlobPart, stream: GenericTransformStream) =>
@@ -111,6 +119,7 @@ export const api = {
     });
   },
 
+  getDetails: readDetails,
   getTimeline: async (id: string) => (await detailsOf(id)).timeline,
   getReplay: async (id: string) => (await detailsOf(id)).replay ?? null,
   /** Null if there's no log of the match. */
@@ -124,6 +133,14 @@ export const api = {
     const bytes = trust<ArrayBuffer>(await invoke('model', { path }));
     return bytes.byteLength ? new Uint8Array(bytes) : undefined;
   },
+
+  /** `status` is 0 if the website can't be reached. */
+  callSite: async (request: SiteRequest) =>
+    trust<{ status: number; text: string }>(
+      await invoke('call_site', { request }),
+    ),
+  /** In the browser. Only ccstats and the Lodestone are allowed. */
+  openLink: (url: string) => void invoke('plugin:opener|open_url', { url }),
 
   /** `since` is the last log that was read, or empty for all of them. */
   openLogs: (since: string) => invoke('open_logs', { since }),

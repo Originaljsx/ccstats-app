@@ -17,9 +17,10 @@ import MatchWindow from './MatchWindow';
 import Records from './Records';
 import { Jobs, Players } from './StatTables';
 import { useSettings } from './settings';
-import SettingsWindow from './SettingsWindow';
+import SettingsWindow, { type Tab as SettingsTab } from './SettingsWindow';
 import Summary from './Summary';
 import { parseJson, trust } from '../trust';
+import { ShareQuestion } from '../upload/WebsiteSettings';
 
 const TABS = [
   'Matches',
@@ -40,7 +41,7 @@ const Tracker = ({ matches }: { matches: Match[] }) => {
     ...DEFAULT_FILTERS,
     ...parseJson<Partial<CCFilters>>(localStorage.getItem(FILTERS_KEY) ?? '{}'),
   }));
-  const [hasSettings, setHasSettings] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>();
   const changeFilters = (changes: Partial<CCFilters>) => {
     const next = { ...filters, ...changes };
     setFilters(next);
@@ -74,7 +75,7 @@ const Tracker = ({ matches }: { matches: Match[] }) => {
           matches={filtered}
           onOpen={open}
           onCloseAll={() => setOpenIds([])}
-          onOpenSettings={() => setHasSettings(true)}
+          onOpenSettings={() => setSettingsTab('Interface')}
         />
       )}
       {tab === 'Summary' && <Summary matches={filtered} />}
@@ -94,10 +95,12 @@ const Tracker = ({ matches }: { matches: Match[] }) => {
             onClose={close}
           />
         ))}
-      {hasSettings && (
+      <ShareQuestion onShare={() => setSettingsTab('Website')} />
+      {settingsTab && (
         <SettingsWindow
+          first={settingsTab}
           layer={openIds.length}
-          onClose={() => setHasSettings(false)}
+          onClose={() => setSettingsTab(undefined)}
         />
       )}
     </>

@@ -3,6 +3,7 @@ import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
 import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
 import { useState, type ReactNode } from 'react';
 import { t } from '../lang';
+import { WebsiteSettings } from '../upload/WebsiteSettings';
 import FaIcon from './FaIcon';
 import FloatingWindow, { type Size } from './FloatingWindow';
 import {
@@ -313,18 +314,25 @@ const Links = () => {
   );
 };
 
-const TABS = { Interface, 'Player Links': Links };
-type Tab = keyof typeof TABS;
-const TAB_NAMES: Tab[] = ['Interface', 'Player Links'];
+const TABS = {
+  Interface,
+  'Player Links': Links,
+  Website: WebsiteSettings,
+};
+export type Tab = keyof typeof TABS;
+const TAB_NAMES: Tab[] = ['Interface', 'Player Links', 'Website'];
 
 const SettingsWindow = ({
+  first,
   layer,
   onClose,
 }: {
+  /** Tab to open with. */
+  first: Tab;
   layer: number;
   onClose: () => void;
 }) => {
-  const [tab, setTab] = useState<Tab>('Interface');
+  const [tab, setTab] = useState<Tab>(first);
   const [size, setSize] = useState<Size>({ width: 560, height: 640 });
   const Page = TABS[tab];
   return (

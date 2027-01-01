@@ -25,7 +25,7 @@ import type {
 import { lang } from '../lang';
 import type { GameRank, GameResults } from './results';
 
-const TIERS = [
+export const TIERS = [
   'None',
   'Bronze',
   'Silver',
@@ -44,7 +44,7 @@ const rankOf = ({ tier, ...rank }: GameRank): Rank => ({
   ...rank,
 });
 
-const jobOf = (id: number) => JOBS[id]?.abbr ?? '';
+export const jobOf = (id: number) => JOBS[id]?.abbr ?? '';
 
 const fromResults = (
   results: GameResults,

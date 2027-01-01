@@ -148,12 +148,14 @@ export const ImButton = ({
   onClick,
   tip,
   icon = false,
+  disabled = false,
   style,
 }: {
   children: ReactNode;
   onClick: (e: ReactMouseEvent<HTMLButtonElement>) => void;
   tip?: string;
   icon?: boolean;
+  disabled?: boolean;
   style?: CSSProperties;
 }) => (
   <Hover tip={tip}>
@@ -161,6 +163,7 @@ export const ImButton = ({
       type="button"
       className={`im-button${icon ? ' im-icon-button' : ''}`}
       onClick={onClick}
+      disabled={disabled}
       style={style}
     >
       {shown(children)}

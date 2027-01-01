@@ -1,6 +1,7 @@
 /** Reads ACT's log while the app is open and saves the matches in it. */
 import { MatchReader, type LogMatch } from 'pvp-log';
 import { api } from './api';
+import { website } from './upload/service';
 
 /** Without the results screen, a match is saved once it can't come anymore. */
 const RESULTS_WAIT_MS = 30_000;
@@ -14,18 +15,23 @@ export const startReader = async () => {
   const reader = new MatchReader();
   let last: LogMatch | undefined;
 
+  const save = async (match: LogMatch) => {
+    await api.saveMatch(match);
+    website.sendNew();
+  };
   const ended = (match: LogMatch) => {
     last = match;
     const isOld = Date.now() - match.end > RESULTS_WAIT_MS;
     if (isOld) return api.saveMatch(match);
-    setTimeout(() => void api.saveMatch(match), RESULTS_WAIT_MS);
+    setTimeout(() => void save(match), RESULTS_WAIT_MS);
     return undefined;
   };
 
   void api.watchResults(() => {
     // They can also come before the end of the match does.
-    if (last) void api.saveMatch(last);
+    if (last) void save(last);
   });
+  website.sendNew();
   await api.openLogs(localStorage.getItem(LAST_LOG_KEY) ?? '');
   const readNext = async () => {
     const { file, text } = await api.readLogs();

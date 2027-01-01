@@ -700,6 +700,77 @@ const ja: Record<string, string> = {
     '1スタックごとに与ダメージが5％上昇する。最大10スタック。',
   'Restores HP and MP to maximum when the cast finishes.':
     '詠唱が終わるとHPとMPを最大まで回復する。',
+  Website: 'ウェブサイト',
+  "Uploads the scoreboard, advanced stats, 2D replay, timeline, graphs, actions and your rank for ranked Crystalline Conflict matches from Season 12 on.\n\nAll ten players' character names are public on the website.\n\nChat, account IDs and other game modes are never uploaded.":
+    'シーズン12以降のクリスタルコンフリクト（ランクマッチ）のスコアボード、詳細データ、2Dリプレイ、タイムライン、グラフ、アクション、自分のランクをアップロードします。\n\n参加した10人全員のキャラクター名がウェブサイトで公開されます。\n\nチャット、アカウントID、他のコンテンツは一切送信されません。',
+  'Getting your link...': 'リンクを取得中...',
+  'No link yet.': 'リンクはまだありません。',
+  'Try again': '再試行',
+  Copy: 'コピー',
+  'Open Lodestone': 'Lodestoneを開く',
+  View: '表示',
+  Check: '確認',
+  Verified: '確認済み',
+  "Hidden from the Lodestone search? Paste the link to this character's Lodestone page. The profile only has to be public until it's verified.":
+    'Lodestoneの検索に表示されない場合は、このキャラクターのLodestoneのページのリンクを貼り付けてください。プロフィールの公開は確認が終わるまでで構いません。',
+  'Check link': 'リンクを確認',
+  'Include advanced stats and 2D replays': '詳細データと2Dリプレイを含める',
+  'Without these, matches only show the default scoreboard. Turning this on uploads your matches again to add them.':
+    'オフの場合、通常のスコアボードだけが表示されます。オンにすると、追加のためにこれまでの試合を再アップロードします。',
+  'Include timeline, graphs and actions':
+    'タイムライン、グラフ、アクションを含める',
+  'The same as those tabs in the match details. Turning this on uploads your matches again to add them.':
+    '試合詳細の各タブと同じ内容です。オンにすると、追加のためにこれまでの試合を再アップロードします。',
+  '2. Put this link in your Lodestone profile':
+    '2. このリンクをLodestoneのプロフィールに貼る',
+  'Paste it into your character profile text. This proves the character is yours, and nothing is uploaded until you do. The same link works for all your characters.':
+    'キャラクターのプロフィール文に貼り付けてください。本人のキャラクターであることの確認に使い、それまでは何もアップロードされません。同じリンクを全キャラクターで使えます。',
+  '3. Check': '3. 確認する',
+  "Save your profile, then press Check. Your ranked matches from Season 12 on will upload and your credit will show on the website. Your characters aren't linked to each other publicly.":
+    'プロフィールを保存してから「確認」を押してください。シーズン12以降のランクマッチがアップロードされ、クレジットがウェブサイトに表示されます。キャラクター同士の関連は公開されません。',
+  'Your characters show here once you played a match.':
+    '試合をするとキャラクターがここに表示されます。',
+  'Matches not uploaded: {0}.': '未アップロードの試合：{0}',
+  'Upload now': '今すぐアップロード',
+  '1. Share': '1. 共有',
+  'Share my ranked Crystalline Conflict matches':
+    'クリスタルコンフリクト（ランクマッチ）の試合を共有する',
+  'Delete my data': 'データを削除',
+  "Hold Ctrl to click. Turns off sharing and deletes your uploads from the website. Matches someone else also uploaded stay up, with your name in them. Your local match history isn't affected.":
+    'Ctrlを押しながらクリックしてください。共有をオフにし、アップロードしたデータをウェブサイトから削除します。他の人もアップロードした試合は、名前を含めて残ります。このPCの試合履歴には影響しません。',
+  'Share your ranked matches?': 'ランクマッチを共有しますか？',
+  'Upload your ranked matches to ccstats.vercel.app? It has standings, player profiles and match history.':
+    'ランクマッチの試合をccstats.vercel.appにアップロードしますか？ランキング、プレイヤーのプロフィール、試合履歴を見られるサイトです。',
+  "To verify your character, you'll get a link to put in your Lodestone profile. Matches you already played from Season 12 on upload after that. You can turn this off or delete your data in Settings > Website.":
+    'キャラクターの確認のため、Lodestoneのプロフィールに貼るリンクが発行されます。確認後、シーズン12以降のこれまでの試合がアップロードされます。「設定」の「ウェブサイト」でいつでも共有をやめたり、データを削除したりできます。',
+  Share: '共有する',
+  "Don't share": '共有しない',
+  'Uploading {0}/{1}...': 'アップロード中 {0}/{1}...',
+  'Uploaded {0}/{1}. The website is busy, retrying in a minute.':
+    '{0}/{1}件をアップロードしました。サイトが混み合っているため、1分後に再試行します。',
+  'The website refused {0} ({1}).': '{0}件が拒否されました（{1}）。',
+  'Uploaded matches: {0}.': 'アップロードした試合：{0}件。',
+  'Something went wrong.': '問題が発生しました。',
+  "Couldn't reach the website.": 'ウェブサイトに接続できませんでした。',
+  'Checking {0}...': '{0}を確認中...',
+  '{0} is verified. You can remove the link from your profile.':
+    '{0}を確認しました。プロフィールのリンクは削除して構いません。',
+  'Your website data was deleted and sharing is off.':
+    'ウェブサイトのデータを削除し、共有をオフにしました。',
+  "Couldn't find that character on the Lodestone. If it's hidden from the character search, paste the link to its Lodestone page under Check. This needs the latest plugin version.":
+    'Lodestoneでこのキャラクターが見つかりませんでした。検索に表示されない場合は、Lodestoneのページのリンクを下に貼り付けてください。',
+  "Couldn't reach the Lodestone. Try again later.":
+    'Lodestoneに接続できませんでした。しばらくしてからもう一度お試しください。',
+  "That Lodestone profile is private, so the link can't be read. Make it public for a moment and press Check again.":
+    'Lodestoneのプロフィールが非公開のため、リンクを確認できません。一時的に公開して、もう一度「確認」を押してください。',
+  "That isn't a link to a character's Lodestone page.":
+    'キャラクターのLodestoneのページのリンクではありません。',
+  "The link isn't in that character's Lodestone profile yet. Make sure this is the character selected on the Lodestone, and that you saved the profile.":
+    'このキャラクターのLodestoneのプロフィールにリンクがまだありません。Lodestoneで選択中のキャラクターが正しいか、プロフィールを保存したかを確認してください。',
+  "There's no character at that Lodestone link.":
+    'そのリンクにキャラクターが見つかりませんでした。',
+  'Too many requests. Try again in a minute.':
+    'アクセスが集中しています。1分後にもう一度お試しください。',
 };
 
 export default ja;

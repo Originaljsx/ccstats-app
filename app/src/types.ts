@@ -269,6 +269,8 @@ export type Match = {
   isOvertime?: boolean;
   isBookmarked?: boolean;
   tags?: string;
+  /** On ccstats. */
+  isShared?: boolean;
   dataCenter?: string | null;
   /** Seconds. */
   duration?: number;

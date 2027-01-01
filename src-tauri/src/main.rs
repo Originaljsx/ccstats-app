@@ -3,6 +3,7 @@
 mod files;
 mod log;
 mod results;
+mod site;
 
 use log::{Batch, Logs};
 use serde_json::Value;
@@ -94,6 +95,7 @@ fn watch_results(on_results: Channel<Value>) {
 
 fn main() {
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
         .manage(Reading::default())
         .invoke_handler(tauri::generate_handler![
             read_file,
@@ -101,7 +103,8 @@ fn main() {
             model,
             open_logs,
             read_logs,
-            watch_results
+            watch_results,
+            site::call_site
         ]);
     if let Err(error) = app.run(tauri::generate_context!()) {
         eprintln!("{error}");

@@ -5,7 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-const SITE: &str = "https://ccstats.vercel.app";
+pub const SITE: &str = "https://ccstats.vercel.app";
 const TIMEOUT: Duration = Duration::from_secs(120);
 const MAX_MODEL: u64 = 64 << 20;
 
