@@ -3,6 +3,7 @@ import { t as tr } from '../lang';
 import {
   BOMB,
   FEATHER_MS,
+  ON_TOP,
   GEYSER,
   SANDPITS,
   TRICK_FLOOR,
@@ -238,7 +239,7 @@ const featherAt = (m: ArenaMarker, t: number): Item[] => {
         : {
             holder: holder && {
               text: shortName(holder.name),
-              color: holder.textColor,
+              color: holder.color,
             },
           },
     ),
@@ -253,9 +254,9 @@ const goldAt = (m: ArenaMarker, t: number): Item[] => {
       }),
     ];
   if (!m.holder || t >= m.end + TAKER_MS) return [];
-  const { name, textColor } = m.holder;
+  const { name, color } = m.holder;
   const text = shortName(name);
-  return [{ kind: 'text', x: m.x, y: m.y, text, color: textColor }];
+  return [{ kind: 'text', x: m.x, y: m.y, text, color }];
 };
 
 const markerAt = (m: ArenaMarker, t: number): Item[] => {
@@ -371,7 +372,7 @@ const kitsAt = (model: ReplayModel, t: number): Item[] =>
       left: Math.ceil(cooldown?.seconds ?? 0),
       taker:
         cooldown && isJustTaken
-          ? { text: cooldown.by, color: taker?.textColor ?? '#ffffff' }
+          ? { text: shortName(cooldown.by), color: taker?.color ?? '#ffffff' }
           : undefined,
       tip: [
         tr('Medicine kit'),
@@ -380,64 +381,84 @@ const kitsAt = (model: ReplayModel, t: number): Item[] =>
     };
   });
 
+const isOnTop = ({ kind }: ArenaMarker) => ON_TOP.includes(kind);
+
 /** Limit breaks and abilities, from the lowest up. */
 const actionsAt = (
   model: ReplayModel,
   t: number,
   { lbs, abilities }: ViewOptions,
-): Item[] => [
-  ...model.limitCircles
-    .filter((c) => (c.isLimitBreak ? lbs : abilities))
-    .filter((c) => t >= c.start && t < c.end)
-    .flatMap((c): Item[] => [
-      {
+): Item[] => {
+  const items = [
+    ...model.limitCircles
+      .filter((c) => (c.isLimitBreak ? lbs : abilities))
+      .filter((c) => t >= c.start && t < c.end)
+      .flatMap((c): Item[] => [
+        {
+          kind: 'effect',
+          x: c.x,
+          y: c.y,
+          model: c.model,
+          seconds: (t - c.start) / 1000,
+          turn: 0,
+        },
+        {
+          kind: 'circle',
+          x: c.x,
+          y: c.y,
+          radius: c.radius,
+          color: c.by.color,
+          fill: 0.28,
+          edge: 1,
+          label: `${tr(c.name)} ${Math.ceil((c.end - t) / 1000)}s`,
+          tip: c.tip,
+          ...(c.isFilled && { filledBy: c.model }),
+          isThick: c.name === 'Mesotes',
+        },
+      ]),
+    ...model.limitUses.flatMap((use): Item[] => {
+      const at =
+        lbs && t >= use.start && t < use.end
+          ? placeLimitUse(use, t)
+          : undefined;
+      if (!at) return [];
+      const { x, y, z, turn } = at;
+      const seconds = (t - use.start) / 1000;
+      const effect = {
         kind: 'effect',
-        x: c.x,
-        y: c.y,
-        model: c.model,
-        seconds: (t - c.start) / 1000,
-        turn: 0,
-      },
-      {
-        kind: 'circle',
-        x: c.x,
-        y: c.y,
-        radius: c.radius,
-        color: c.by.color,
-        fill: 0.28,
-        edge: 1,
-        label: `${tr(c.name)} ${Math.ceil((c.end - t) / 1000)}s`,
-        tip: c.tip,
-        ...(c.isFilled && { filledBy: c.model }),
-        isThick: c.name === 'Mesotes',
-      },
-    ]),
-  ...model.limitUses.flatMap((use): Item[] => {
-    const at =
-      lbs && t >= use.start && t < use.end ? placeLimitUse(use, t) : undefined;
-    if (!at) return [];
-    const { x, y, z, turn } = at;
-    const seconds = (t - use.start) / 1000;
-    const effect = { kind: 'effect', x, y, z, turn, model: use.model } as const;
-    const { range } = use;
-    if (!range || t >= use.start + range.ms) return [{ ...effect, seconds }];
-    return [
-      { ...effect, seconds },
-      {
-        kind: 'circle',
         x,
         y,
-        radius: range.radius,
-        color: use.by.color,
-        fill: 0.28,
-        edge: 1,
-        label: tr(use.name),
-        tip: range.tip,
-        filledBy: use.model,
-      },
-    ];
-  }),
-];
+        z,
+        turn,
+        model: use.model,
+      } as const;
+      const { range } = use;
+      if (!range || t >= use.start + range.ms) return [{ ...effect, seconds }];
+      return [
+        { ...effect, seconds },
+        {
+          kind: 'circle',
+          x,
+          y,
+          radius: range.radius,
+          color: use.by.color,
+          fill: 0.28,
+          edge: 1,
+          label: tr(use.name),
+          tip: range.tip,
+          filledBy: use.model,
+        },
+      ];
+    }),
+  ];
+  // All edges go over all fills.
+  return [
+    ...items.map((i) =>
+      i.kind === 'circle' ? { ...i, edge: 0, label: '' } : i,
+    ),
+    ...items.flatMap((i) => (i.kind === 'circle' ? [{ ...i, fill: 0 }] : [])),
+  ];
+};
 
 /** From the lowest up. */
 export const itemsAt = (
@@ -464,10 +485,14 @@ export const itemsAt = (
         ]),
       );
     items.push(...casts.flatMap((cast) => castAt(cast, t)));
-    items.push(...markers.flatMap((m) => markerAt(m, t)));
+    items.push(
+      ...markers.filter((m) => !isOnTop(m)).flatMap((m) => markerAt(m, t)),
+    );
   }
   if (options.kits && t >= model.start + KIT_SPAWN_MS)
     items.push(...kitsAt(model, t));
+  if (options.arena)
+    items.push(...markers.filter(isOnTop).flatMap((m) => markerAt(m, t)));
   return items;
 };
 

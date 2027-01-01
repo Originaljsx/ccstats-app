@@ -47,6 +47,8 @@ export const DEFAULT_SETTINGS = {
   healingCountsRecuperate: true,
   damageCountsAmplification: false,
   damageCountsShields: false,
+
+  replayView: '2D' as '2D' | 'Simple 2D' | '3D',
 };
 export type Settings = typeof DEFAULT_SETTINGS;
 

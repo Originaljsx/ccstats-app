@@ -1,27 +1,21 @@
 import { t as tr } from '../lang';
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import * as THREE from 'three';
-import { ImButton, Tooltip } from '../stats/imgui';
+import { Tooltip } from '../stats/imgui';
+import { getJob } from '../stats/match';
+import { getSettings } from '../stats/settings';
 import { trackPointer } from '../utils';
 import {
   CRYSTAL,
-  DAMAGE,
-  EFFECT_MS,
-  HEAL,
   LAST_USE_SCALE,
-  SELECT,
-  TRAIL_GAP,
-  TRAIL_MS,
   drawBars,
-  drawCast,
   drawIconRow,
-  drawJob,
+  drawLabel,
   drawText,
   font,
   gameIcon,
   gaugeOf,
   overheadAt,
-  shortNumber,
   type ViewProps,
 } from './draw';
 import { newEffectPainter } from './effectPainter';
@@ -37,18 +31,20 @@ import {
   type Thing,
 } from './scene';
 import { middleOf, startView } from './terrain';
-import { positionAt, spansAt, stateAt, type ActorState } from './track';
+import { stateAt, type ActorState } from './track';
 
-/** How close a click has to be to a player. */
-const HIT_PX = 16;
-const BACKGROUND = '#101114';
+/** How much further than a player's edge a click can be. */
+const HIT_PX = 6;
+const BACKGROUND = '#0f1114';
+const GONE = 'rgba(77, 77, 77, 0.7)';
+const NAME_PX = 7;
 const ARENA_PX = 4096;
 const ARENA_YALMS = 256;
 /** Ceilings above this are cut off. Same as on the website. */
 const CEILING = 12;
 
-/** World position of the middle, and pixels per yalm. */
-type View = { x: number; y: number; zoom: number };
+/** World position of the middle, and pixels per yalm now and at the start. */
+type View = { x: number; y: number; zoom: number; fit: number };
 
 type Shown = { actor: Actor; state: ActorState; x: number; y: number };
 
@@ -82,18 +78,11 @@ const fill = (ctx: CanvasRenderingContext2D, color: string, opacity = 1) => {
   ctx.globalAlpha = 1;
 };
 
-const line = (
-  ctx: CanvasRenderingContext2D,
-  from: { x: number; y: number },
-  to: { x: number; y: number },
-) => {
-  ctx.beginPath();
-  ctx.moveTo(from.x, from.y);
-  ctx.lineTo(to.x, to.y);
-};
-
 const clamp = (v: number, low: number, high: number) =>
   Math.max(low, Math.min(high, v));
+
+/** Of a player, in pixels. */
+const radiusAt = (zoom: number) => clamp(zoom * 1.3, 10, 18);
 
 /** Draws what's on the ground at a pixel. */
 const drawCircle = (
@@ -108,9 +97,10 @@ const drawCircle = (
   const isFilled = item.filledBy && modelOf(item.filledBy);
   circle(ctx, x, y, radius);
   if (!isFilled) fill(ctx, item.color, item.fill);
-  if (item.isThick) stroke(ctx, '#000000', 8, 0.67);
-  if (item.edge) stroke(ctx, item.color, item.isThick ? 5 : 2, item.edge);
-  if (item.label) drawText(ctx, item.label, x, y - radius - 9);
+  if (item.edge && item.isThick) stroke(ctx, '#000000', 8, 0.67);
+  const width = item.label ? 2.5 : 1.5;
+  if (item.edge) stroke(ctx, item.color, item.isThick ? 5 : width, item.edge);
+  if (item.label) drawLabel(ctx, item.label, x, y - radius - 9);
 };
 
 const drawThing = (
@@ -131,9 +121,9 @@ const drawThing = (
     stroke(ctx, '#000000', 1.5);
   }
   const text = item.text ?? (isDrawn ? '' : (item.name ?? '').slice(0, 2));
-  drawText(ctx, text, x, y);
+  drawLabel(ctx, text, x, y);
   if (item.holder)
-    drawText(ctx, item.holder.text, x, y - radius - 8, item.holder.color);
+    drawLabel(ctx, item.holder.text, x, y - radius - 8, item.holder.color);
 };
 
 const drawKit = (
@@ -151,9 +141,9 @@ const drawKit = (
   if (icon) ctx.drawImage(icon, x - half, y - half, half * 2, half * 2);
   else fill(ctx, '#46a03f', item.left ? 0.35 : 1);
   stroke(ctx, item.left ? '#808080' : '#ffffff', 1);
-  if (item.left) drawText(ctx, String(item.left), x, y);
+  if (item.left) drawLabel(ctx, String(item.left), x, y);
   if (item.taker)
-    drawText(ctx, item.taker.text, x, y - half - 7, item.taker.color);
+    drawLabel(ctx, item.taker.text, x, y - half - 8, item.taker.color);
 };
 
 const drawItem = (
@@ -166,7 +156,7 @@ const drawItem = (
 ) => {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = font(10);
+  ctx.font = font(13, 'normal');
   switch (item.kind) {
     case 'circle':
       drawCircle(ctx, item, x, y, zoom, modelOf);
@@ -205,14 +195,16 @@ const drawItem = (
       ctx.beginPath();
       ctx.arc(x, y, radius, top, top + Math.PI * 2 * item.progress);
       stroke(ctx, '#e0453c', 3);
-      drawText(ctx, item.text, x, y + radius + 10 + (item.isSecond ? 13 : 0));
+      const line = item.isSecond ? 13 : 0;
+      drawLabel(ctx, item.text, x, y + radius + 10 + line);
       break;
     }
     case 'kit':
       drawKit(ctx, item, x, y, zoom);
       break;
     case 'text':
-      drawText(ctx, item.text, x, y, item.color);
+      ctx.font = font(NAME_PX, 'normal');
+      drawLabel(ctx, item.text, x, y, item.color);
       break;
     default:
       item satisfies never;
@@ -246,67 +238,60 @@ const drawPlayer = (
   { time: { current: t }, selected, options }: ViewProps,
 ) => {
   const { life } = state;
+  const { localPlayer } = getSettings().colors;
   const isSelected = actor === selected;
   const isMarked = isSelected || actor.isLocal;
-  ctx.globalAlpha = life === 'alive' ? 1 : 0.45;
+  const color = life === 'alive' ? actor.color : GONE;
   if (life === 'alive') {
     // The way they face.
-    const angle = Math.PI / 2 - (state.at?.h ?? 0);
-    const corner = (away: number, side: number) =>
-      [
-        x + Math.cos(angle + side) * away,
-        y + Math.sin(angle + side) * away,
-      ] as const;
+    const facing = state.at?.h ?? 0;
+    const [dx, dy] = [Math.sin(facing), Math.cos(facing)];
+    const back = radius * 0.6;
     ctx.beginPath();
-    ctx.moveTo(...corner(radius + 7, 0));
-    ctx.lineTo(...corner(radius * 0.9, 0.67));
-    ctx.lineTo(...corner(radius * 0.9, -0.67));
-    ctx.closePath();
-    ctx.fillStyle = actor.color;
-    ctx.fill();
+    ctx.moveTo(x + dx * (radius + 7), y + dy * (radius + 7));
+    ctx.lineTo(x + (dx + dy) * back, y + (dy - dx) * back);
+    ctx.lineTo(x + (dx - dy) * back, y + (dy + dx) * back);
+    fill(ctx, color);
   }
-  drawJob(ctx, actor, life, x, y, radius);
   circle(ctx, x, y, radius);
-  ctx.lineWidth = isSelected ? 2.5 : 1.5;
-  ctx.strokeStyle = isMarked ? SELECT : '#0b0b0b';
-  ctx.stroke();
+  fill(ctx, color);
+  const job = gameIcon(getJob(actor.job)?.icon ?? 0);
+  if (job) {
+    const half = radius * 0.95;
+    ctx.globalAlpha = life === 'alive' ? 1 : 0.5;
+    ctx.drawImage(job, x - half, y - half, half * 2, half * 2);
+    ctx.globalAlpha = 1;
+  }
+  stroke(ctx, isMarked ? localPlayer : '#000000', isMarked ? 2.5 : 1.5);
+  if (isSelected) {
+    circle(ctx, x, y, radius + 4);
+    stroke(ctx, localPlayer, 1.5);
+  }
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = font(6, '600');
-  ctx.globalAlpha = 1;
+  ctx.font = font(NAME_PX, 'normal');
   if (life === 'left') drawText(ctx, tr('Left'), x, y, '#ffffff', 2);
-  if (life === 'dead') {
-    const arm = radius * 0.6;
-    line(ctx, { x: x - arm, y: y - arm }, { x: x + arm, y: y + arm });
-    ctx.moveTo(x + arm, y - arm);
-    ctx.lineTo(x - arm, y + arm);
-    stroke(ctx, DAMAGE, 2);
-  }
-  let below = y + radius + 3;
-  if (options.names || isSelected) {
+  if (options.names || isMarked) {
     ctx.textBaseline = 'top';
-    const color = isMarked ? SELECT : '#ffffff';
-    drawText(ctx, shortName(actor.name), x, below, color, 2);
-    below += 8;
+    const name = shortName(actor.name);
+    const text = life === 'dead' ? `${name} (${tr('KO')})` : name;
+    drawLabel(ctx, text, x, y + radius + 2, isMarked ? localPlayer : '#ffffff');
   }
 
   const width = radius * 2.6;
   const left = x - width / 2;
+  const bottom = y - radius - (life === 'alive' ? 1 : 3);
   const gauge = gaugeOf(actor, state, t);
-  const bars = { x: left, bottom: y - radius - 1, width, size: 4 };
-  const top = drawBars(ctx, state, actor.barColor, gauge, bars);
+  const bars = { x: left, bottom, width, scale: 1 };
+  const top = drawBars(ctx, state, color, gauge, bars);
   if (life !== 'alive') return;
   const overhead = overheadAt(actor, t, options);
-  const tall = Math.max(14.4, radius * 1.152);
+  const tall = clamp(radius * 1.152, 14.4, 20.4);
   drawIconRow(ctx, overhead, left - 1, top - 2, tall);
-  if (overhead.lastUse) {
-    const size = tall * LAST_USE_SCALE;
-    ctx.drawImage(overhead.lastUse, x + width / 2 + 3, top, size, size);
-  }
-  const [cast] = spansAt(actor.casts, t);
-  ctx.font = font(11, 'normal');
-  if (cast) drawCast(ctx, cast, t, x, below + 1, 54);
+  if (!overhead.lastUse) return;
+  const size = tall * LAST_USE_SCALE;
+  ctx.drawImage(overhead.lastUse, x + width / 2 + 3, top - 1, size, size);
 };
 
 const useArenaPicture = ({ arena, terrain, isSimple }: ViewProps) =>
@@ -330,10 +315,9 @@ const Replay2D = (props: ViewProps) => {
   latest.current = { ...props, picture };
   const modelOf = isSimple ? () => undefined : getModel;
 
-  const resetView = () => {
+  useEffect(() => {
     view.current = undefined;
-  };
-  useEffect(resetView, [terrain]);
+  }, [terrain, props.resets]);
 
   const draw = (
     canvas: HTMLCanvasElement,
@@ -351,13 +335,17 @@ const Replay2D = (props: ViewProps) => {
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.imageSmoothingQuality = 'high';
     const t = time.current;
-    const v = (view.current ??= startView(terrain, width, height));
+    if (!view.current) {
+      const start = startView(terrain, width, height);
+      view.current = { ...start, fit: start.zoom };
+    }
+    const v = view.current;
     const { zoom } = v;
     const states = new Map(model.actors.map((a) => [a, stateAt(a.track, t)]));
     const followed = options.follow && selected && states.get(selected)?.at;
     if (followed) {
-      v.x += (followed.x - v.x) * 0.15;
-      v.y += (followed.y - v.y) * 0.15;
+      v.x += (followed.x - v.x) * 0.2;
+      v.y += (followed.y - v.y) * 0.2;
     }
     const toPixel = (at: { x: number; y: number }) => ({
       x: width / 2 + (at.x - v.x) * zoom,
@@ -387,7 +375,7 @@ const Replay2D = (props: ViewProps) => {
     if (crystal) {
       const { x, y } = toPixel(crystal);
       circle(ctx, x, y, zoom * 5);
-      stroke(ctx, CRYSTAL, 1, 0.35);
+      stroke(ctx, CRYSTAL, 1.5, 0.5);
       const isDrawn = drawModel(
         ctx,
         { model: 'crystal', turn: crystal.h },
@@ -397,7 +385,7 @@ const Replay2D = (props: ViewProps) => {
         modelOf,
       );
       if (!isDrawn) {
-        const size = Math.max(7, zoom * 1.6);
+        const size = Math.max(8, zoom * 1.8);
         ctx.beginPath();
         ctx.moveTo(x, y - size);
         ctx.lineTo(x + size * 0.7, y);
@@ -405,7 +393,7 @@ const Replay2D = (props: ViewProps) => {
         ctx.lineTo(x - size * 0.7, y);
         ctx.closePath();
         fill(ctx, CRYSTAL);
-        stroke(ctx, '#ffffff', 1);
+        stroke(ctx, '#ffffff', 1.5);
       }
     }
 
@@ -430,71 +418,11 @@ const Replay2D = (props: ViewProps) => {
       drawItem(ctx, item, x, y, zoom, modelOf);
     });
 
-    if (options.trails) {
-      model.players
-        .filter((actor) => states.get(actor)?.life === 'alive')
-        .forEach((actor) => {
-          let last = { x: Infinity, y: Infinity };
-          ctx.beginPath();
-          for (let back = TRAIL_MS; back >= 0; back -= 200) {
-            const at = positionAt(actor.track, t - back);
-            if (!at) continue;
-            const { x, y } = toPixel(at);
-            const isJump = Math.hypot(at.x - last.x, at.y - last.y) > TRAIL_GAP;
-            if (isJump) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-            last = at;
-          }
-          stroke(ctx, actor.color, 2, 0.45);
-        });
-    }
-
-    model.players.forEach((actor) => {
-      const state = states.get(actor);
-      const target = model.actors[state?.target ?? -1];
-      const to = target && states.get(target)?.at;
-      const isSelected = actor === selected;
-      if (!options.targets && !isSelected) return;
-      if (state?.life !== 'alive' || !state.at || !to || target === actor)
-        return;
-      line(ctx, toPixel(state.at), toPixel(to));
-      ctx.setLineDash(isSelected ? [6, 4] : [2, 5]);
-      if (isSelected) stroke(ctx, SELECT, 1.5, 0.9);
-      else stroke(ctx, actor.color, 1, 0.5);
-      ctx.setLineDash([]);
-    });
-
-    const hits = options.effects
-      ? model.actions
-          .filter((a) => a.t <= t && a.t > t - EFFECT_MS)
-          .flatMap((a) => {
-            const by = model.actors[a.s];
-            const from = by && states.get(by)?.at;
-            const age = (t - a.t) / EFFECT_MS;
-            return a.g.flatMap(([index = -1, amount = 0, kind]) => {
-              const target = model.actors[index];
-              const to = target && states.get(target)?.at;
-              if (!kind || !to) return [];
-              const color = kind === 1 ? DAMAGE : HEAL;
-              const sign = kind === 1 ? '' : '+';
-              const text = amount > 0 ? sign + shortNumber(amount) : '';
-              const source = target === by ? undefined : from;
-              return [{ from: source, to, color, text, age, side: a.t % 7 }];
-            });
-          })
-      : [];
-    hits.forEach(({ from, to, color, age }) => {
-      if (!from) return;
-      line(ctx, toPixel(from), toPixel(to));
-      stroke(ctx, color, 2, (1 - age) * 0.85);
-    });
-
-    const radius = clamp(zoom * 1.1, 9, 15);
+    const radius = radiusAt(zoom);
     const rank = ({ actor, state }: Shown) => {
       if (actor === selected) return 2;
-      return state.life === 'alive' ? 1 : 0;
+      return state.life === 'left' ? 0 : 1;
     };
-    // The ones in front are last.
     shown.current = model.players
       .flatMap((actor) => {
         const state = states.get(actor);
@@ -504,15 +432,6 @@ const Replay2D = (props: ViewProps) => {
     shown.current.forEach((player) =>
       drawPlayer(ctx, player, radius, latest.current),
     );
-
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = font(12);
-    hits.forEach(({ to, text, color, age, side }) => {
-      const { x, y } = toPixel(to);
-      ctx.globalAlpha = 1 - age * age;
-      drawText(ctx, text, x + (side - 3) * 3, y - 22 - age * 20, color);
-    });
   };
   const drawRef = useRef(draw);
   drawRef.current = draw;
@@ -536,12 +455,17 @@ const Replay2D = (props: ViewProps) => {
       const box = canvas.getBoundingClientRect();
       const dx = e.clientX - box.left - box.width / 2;
       const dy = e.clientY - box.top - box.height / 2;
-      const zoom = clamp(v.zoom * Math.exp(-e.deltaY * 0.0015), 1, 40);
+      const zoom = clamp(
+        v.zoom * 1.2 ** (-e.deltaY / 100),
+        v.fit / 2,
+        v.fit * 12,
+      );
       // Keeps what's under the mouse there.
       view.current = {
         x: v.x + dx / v.zoom - dx / zoom,
         y: v.y + dy / v.zoom - dy / zoom,
         zoom,
+        fit: v.fit,
       };
     };
     canvas.addEventListener('wheel', onWheel, { passive: false });
@@ -581,14 +505,19 @@ const Replay2D = (props: ViewProps) => {
           Math.hypot(move.clientX - e.clientX, move.clientY - e.clientY),
         );
         if (!v || far <= 3) return;
+        if (props.options.follow) props.onDrag();
         v.x -= move.movementX / v.zoom;
         v.y -= move.movementY / v.zoom;
       },
       () => {
         if (far > 3) return;
-        const hit = shown.current.findLast(
-          (p) => Math.hypot(p.x - x, p.y - y) <= HIT_PX,
-        );
+        const [hit] = shown.current
+          .map((p) => ({ ...p, far: Math.hypot(p.x - x, p.y - y) }))
+          .filter(
+            ({ far: away }) =>
+              away < radiusAt(view.current?.zoom ?? 0) + HIT_PX,
+          )
+          .sort((a, b) => a.far - b.far);
         props.onSelect(hit?.actor);
       },
     );
@@ -604,11 +533,6 @@ const Replay2D = (props: ViewProps) => {
         onMouseLeave={() => setHint(undefined)}
       />
       {hint && <Tooltip {...hint}>{tr(hint.text)}</Tooltip>}
-      <div className="absolute right-1.5 top-1.5">
-        <ImButton tip="Back to the starting view" onClick={resetView}>
-          {tr('Reset view')}
-        </ImButton>
-      </div>
     </div>
   );
 };

@@ -1,9 +1,5 @@
 /** "Replay" tab of the match details. */
 import { t as tr } from '../lang';
-import { faBackwardStep } from '@fortawesome/free-solid-svg-icons/faBackwardStep';
-import { faPause } from '@fortawesome/free-solid-svg-icons/faPause';
-import { faPlay } from '@fortawesome/free-solid-svg-icons/faPlay';
-import FaIcon from '../stats/FaIcon';
 import type { Replay, Match, MatchTimeline } from '../types';
 import {
   useCallback,
@@ -14,15 +10,26 @@ import {
   type PointerEvent,
 } from 'react';
 import { api } from '../api';
-import { ImButton, ImCheckbox, ImCombo, ImTabBar } from '../stats/imgui';
+import {
+  Hover,
+  ImButton,
+  ImCheckbox,
+  ImCombo,
+  Lines,
+  Tooltip,
+} from '../stats/imgui';
 import { CC, matchDuration, startOfMatch } from '../stats/match';
-import { getSettings } from '../stats/settings';
+import { changeSettings, useSettings } from '../stats/settings';
 import { trackPointer } from '../utils';
 import CrystalGauge from './CrystalGauge';
-import { SELECT, gaugeOf } from './draw';
-import Feed from './Feed';
 import { planFromTerrain, useFloorPlan } from './floorPlan';
-import { buildModel, matchClock, type Actor, type ReplayModel } from './model';
+import {
+  buildModel,
+  knockoutText,
+  matchClock,
+  type Actor,
+  type ReplayModel,
+} from './model';
 import { useArenaModel, useModels } from './models';
 import { DEFAULT_OPTIONS, type ViewOptions } from './options';
 import Replay2D from './Replay2D';
@@ -30,13 +37,11 @@ import Replay3D from './Replay3D';
 import Roster from './Roster';
 import { modelNames } from './scene';
 import { buildTerrain } from './terrain';
-import { spansAt, stateAt } from './track';
 
-const SPEEDS = ['0.25x', '0.5x', '1x', '2x', '4x', '8x'] as const;
-const MODES = ['3D', '2D', 'Simple 2D'] as const;
+const SPEEDS = ['0.5x', '1x', '2x', '4x', '8x'] as const;
+const MODES = ['2D', 'Simple 2D', '3D'] as const;
 
 type View = {
-  mode: (typeof MODES)[number];
   speed: (typeof SPEEDS)[number];
   /** Actor index. */
   selected: number | undefined;
@@ -45,15 +50,17 @@ type View = {
   gameArena: boolean;
   /** Cuts off ceilings above head height. */
   hideRoof: boolean;
+  /** Times the view was reset. */
+  resets: number;
 };
 
 const DEFAULT_VIEW: View = {
-  mode: '3D',
   speed: '1x',
   selected: undefined,
   options: DEFAULT_OPTIONS,
   gameArena: true,
   hideRoof: true,
+  resets: 0,
 };
 
 /** By match, so reopening a replay continues where it was. */
@@ -61,8 +68,9 @@ const views = new Map<string, View>();
 const times = new Map<string, number>();
 
 /** Shown before the gates open and after the match ends. */
-const LEAD_IN_MS = 3000;
-const LEAD_OUT_MS = 4000;
+const LEAD_MS = 3000;
+/** How long the last knockout is next to the controls. */
+const KNOCKOUT_MS = 6000;
 
 /** Undefined while loading, null if there's none. */
 const useReplay = (match: Match) => {
@@ -141,28 +149,6 @@ type Checkbox = {
 
 const CHECKBOXES: Checkbox[] = [
   { option: 'names', label: 'Names' },
-  { option: 'trails', label: 'Trails' },
-  { option: 'effects', label: 'Actions' },
-  {
-    option: 'lbs',
-    label: 'LBs',
-    tip: 'The circles of Mesotes and Advent of Chocobastion, with the seconds left. Also the animations of the other limit breaks.',
-    isUsed: ({ limitUses, limitCircles }) =>
-      limitUses.length > 0 || limitCircles.some((c) => c.isLimitBreak),
-  },
-  {
-    option: 'abilities',
-    label: 'Abilities',
-    tip: 'The circles of Seraph, Bishop Autoturret, Doton and Salted Earth, with the seconds left.',
-    isUsed: ({ limitCircles }) => limitCircles.some((c) => !c.isLimitBreak),
-  },
-  {
-    option: 'arena',
-    label: 'Events',
-    tip: "The arena's events: bombs and the orbs they leave, feathers, tornadoes and green orbs, the clockwork yojimbo and onmyoji and Kageyama's gold, geysers and sandpit creatures. A number is the seconds until it goes off.",
-    isUsed: ({ arena: { markers, casts, heatWaves } }) =>
-      markers.length + casts.length + heatWaves.length > 0,
-  },
   {
     option: 'statuses',
     label: 'Buffs and CC',
@@ -186,54 +172,54 @@ const CHECKBOXES: Checkbox[] = [
     isUsed: ({ actors }) => actors.some((a) => a.uses.length > 0),
   },
   {
+    option: 'lbs',
+    label: 'LBs',
+    tip: 'The circles of Mesotes and Advent of Chocobastion, with the seconds left. Also the animations of the other limit breaks.',
+    isUsed: ({ limitUses, limitCircles }) =>
+      limitUses.length > 0 || limitCircles.some((c) => c.isLimitBreak),
+  },
+  {
+    option: 'abilities',
+    label: 'Abilities',
+    tip: 'The circles of Seraph, Bishop Autoturret, Doton and Salted Earth, with the seconds left.',
+    isUsed: ({ limitCircles }) => limitCircles.some((c) => !c.isLimitBreak),
+  },
+  {
+    option: 'arena',
+    label: 'Events',
+    tip: "The arena's events: bombs and the orbs they leave, feathers, tornadoes and green orbs, the clockwork yojimbo and onmyoji and Kageyama's gold, geysers and sandpit creatures. A number is the seconds until it goes off.",
+    isUsed: ({ arena: { markers, casts, heatWaves } }) =>
+      markers.length + casts.length + heatWaves.length > 0,
+  },
+  {
     option: 'kits',
     label: 'Kits',
     tip: 'Medicine kits. One shows while it is on the ground, and counts down 30s after someone takes it.',
     isUsed: ({ kits }) => kits !== undefined,
   },
-  { option: 'targets', label: 'Targets' },
-  { option: 'follow', label: 'Follow' },
+  {
+    option: 'follow',
+    label: 'Follow',
+    tip: 'Keep the selected player in the middle. Click a player on the map or in the list to select them.',
+  },
 ];
-
-const SelectedPlayer = ({ actor, t }: { actor: Actor; t: number }) => {
-  const state = stateAt(actor.track, t);
-  const gauge = gaugeOf(actor, state, t);
-  const statuses = spansAt(actor.statuses, t)
-    .filter((s) => s.name)
-    .map(({ name, to }) =>
-      Number.isFinite(to) ? `${name} ${((to - t) / 1000).toFixed(0)}s` : name,
-    );
-  return (
-    <div className="leading-4">
-      <span style={{ color: getSettings().colors.localPlayer }}>
-        {actor.name}
-      </span>{' '}
-      · MP {state.mp}
-      {gauge !== undefined &&
-        ` · ${tr('Limit gauge')} ${Math.round(gauge * 100)}%`}
-      <div style={{ color: CC.grey }}>
-        {statuses.join(', ') || tr('No statuses')}
-      </div>
-    </div>
-  );
-};
 
 const Scrubber = ({
   model,
   t,
   first,
   last,
-  selected,
   onSeek,
 }: {
   model: ReplayModel;
   t: number;
   first: number;
   last: number;
-  selected: Actor | undefined;
   onSeek: (t: number) => void;
 }) => {
-  const at = (time: number) => `${((time - first) / (last - first)) * 100}%`;
+  const [hint, setHint] = useState<{ x: number; y: number; text: string }>();
+  const at = (time: number) =>
+    `${Math.max(0, Math.min(1, (time - first) / (last - first))) * 100}%`;
   const press = (e: PointerEvent<HTMLDivElement>) => {
     const { left, width } = e.currentTarget.getBoundingClientRect();
     const seek = ({ clientX }: { clientX: number }) =>
@@ -241,42 +227,58 @@ const Scrubber = ({
     seek(e);
     trackPointer(seek);
   };
+  const showHint = (e: PointerEvent<HTMLDivElement>) => {
+    const { left, width } = e.currentTarget.getBoundingClientRect();
+    const perPixel = (last - first) / width;
+    const hovered = first + (e.clientX - left) * perPixel;
+    const near = model.deaths.filter(
+      (death) => Math.abs(death.t - hovered) < 4 * perPixel,
+    );
+    const text = near.map((death) => knockoutText(model, death)).join('\n');
+    setHint({
+      x: e.clientX,
+      y: e.clientY,
+      text: text || matchClock(model, hovered),
+    });
+  };
   return (
     <div
-      className="relative h-[22px] shrink-0 cursor-pointer select-none bg-[var(--im-frame-bg)]"
+      className="relative h-[18px] shrink-0 cursor-pointer select-none bg-[#3a3a3a]"
       onPointerDown={press}
+      onPointerMove={showHint}
+      onPointerLeave={() => setHint(undefined)}
     >
       <div
-        className="absolute inset-y-0 left-0 bg-black/45"
+        className="absolute inset-y-0 left-0 bg-black/55"
         style={{ width: at(model.start) }}
       />
       <div
-        className="absolute inset-y-0 right-0 bg-black/45"
+        className="absolute inset-y-0 right-0 bg-black/55"
         style={{ left: at(model.end) }}
       />
       <div
-        className="absolute inset-y-0 left-0 bg-white/15"
+        className="absolute inset-y-0 left-0 bg-white/20"
         style={{ width: at(t) }}
       />
-      {model.deaths.map((death) => {
-        const actor = model.actors[death.s];
-        const isSelected = actor === selected;
-        return (
-          <div
-            key={`${death.s} ${death.t}`}
-            title={`${matchClock(model, death.t)} ${actor?.name} ${tr('knocked out')}`}
-            className={`absolute -ml-px w-0.5 ${isSelected ? 'inset-y-0' : 'inset-y-[5px]'}`}
-            style={{
-              left: at(death.t),
-              background: isSelected ? SELECT : actor?.color,
-            }}
-          />
-        );
-      })}
+      {model.deaths.map((death) => (
+        <div
+          key={`${death.s} ${death.t}`}
+          className="absolute inset-y-[3px] -ml-px w-0.5"
+          style={{
+            left: at(death.t),
+            background: model.actors[death.s]?.color,
+          }}
+        />
+      ))}
       <div
-        className="absolute -inset-y-0.5 -ml-px w-0.5 bg-white"
+        className="absolute -inset-y-px -ml-px w-0.5 bg-white"
         style={{ left: at(t) }}
       />
+      {hint && (
+        <Tooltip x={hint.x} y={hint.y}>
+          <Lines text={hint.text} />
+        </Tooltip>
+      )}
     </div>
   );
 };
@@ -303,10 +305,6 @@ const Player = ({
   const terrain = useMemo(() => buildTerrain(replay), [replay]);
   const walked = useMemo(() => planFromTerrain(terrain), [terrain]);
   const plan = useFloorPlan(replay.zone) ?? walked;
-  const limitBreaks = useMemo(
-    () => new Set(timeline?.limitBreaks.map((lb) => lb.actionId)),
-    [timeline],
-  );
 
   const [view, setView] = useState(views.get(match.id) ?? DEFAULT_VIEW);
   const change = (changes: Partial<View>) => {
@@ -314,7 +312,8 @@ const Player = ({
     views.set(match.id, next);
     setView(next);
   };
-  const { mode, speed, options, gameArena, hideRoof } = view;
+  const { replayView: mode } = useSettings();
+  const { speed, options, gameArena, hideRoof, resets } = view;
   const selected = model.actors[view.selected ?? -1];
   const isSimple = mode === 'Simple 2D' || (mode === '3D' && !gameArena);
 
@@ -325,8 +324,8 @@ const Player = ({
   useModels(names);
   const arena = useArenaModel(isSimple ? undefined : replay.zone);
 
-  const first = Math.max(0, model.start - LEAD_IN_MS);
-  const last = Math.min(replay.length, model.end + LEAD_OUT_MS);
+  const first = Math.max(0, model.start - LEAD_MS);
+  const last = Math.min(replay.length, model.end + LEAD_MS);
   const { time, shownTime, isPlaying, seek, togglePlay, pause } = usePlayback(
     match.id,
     first,
@@ -352,42 +351,27 @@ const Player = ({
     selected,
     onSelect,
     options,
+    resets,
+    onDrag: () => change({ options: { ...options, follow: false } }),
   };
+  const knockout = model.deaths.findLast(
+    ({ t }) => t <= shownTime && shownTime - t < KNOCKOUT_MS,
+  );
 
   return (
-    <div
-      className="flex min-h-0 flex-1 flex-col gap-1.5 outline-none"
-      tabIndex={-1}
-      onKeyDown={(e) => {
-        if (e.target instanceof HTMLSelectElement) return;
-        if (e.key === ' ') {
-          e.preventDefault();
-          togglePlay();
-        }
-        if (e.key === 'ArrowLeft') seek(time.current - 5000);
-        if (e.key === 'ArrowRight') seek(time.current + 5000);
-      }}
-    >
-      <div className="flex flex-wrap items-center gap-2">
-        <ImTabBar
-          tabs={MODES}
-          active={mode}
-          onChange={(next) => change({ mode: next })}
-        />
-        <ImButton icon tip="Back to the start" onClick={() => seek(first)}>
-          <FaIcon icon={faBackwardStep.icon} />
-        </ImButton>
-        <ImButton icon tip="Play / pause (Space)" onClick={togglePlay}>
-          <FaIcon icon={(isPlaying ? faPause : faPlay).icon} />
+    <div className="flex min-h-0 flex-1 flex-col gap-1">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <ImButton onClick={togglePlay} style={{ width: 60 }}>
+          {isPlaying ? 'Pause' : 'Play'}
         </ImButton>
         <ImCombo
           value={speed}
           options={SPEEDS}
           onChange={(next) => change({ speed: next })}
-          width={68}
+          width={70}
         />
-        <span className="min-w-[86px] tabular-nums">
-          {matchClock(model, shownTime)} / {matchClock(model, model.end)}
+        <span>
+          {matchClock(model, shownTime)} / {matchClock(model, last)}
         </span>
         {CHECKBOXES.filter(({ isUsed }) => !isUsed || isUsed(model)).map(
           ({ option, label, tip }) => (
@@ -402,6 +386,14 @@ const Player = ({
             />
           ),
         )}
+        <Hover tip="2D shows the arena from above. Simple 2D shows the game's map.">
+          <ImCombo
+            value={mode}
+            options={MODES}
+            onChange={(next) => changeSettings({ replayView: next })}
+            width={100}
+          />
+        </Hover>
         {mode === '3D' && (
           <ImCheckbox
             checked={gameArena}
@@ -416,10 +408,34 @@ const Player = ({
             label="Hide roof"
           />
         )}
+        <ImButton
+          tip="Scroll to zoom, drag to move."
+          onClick={() =>
+            change({
+              resets: resets + 1,
+              options: { ...options, follow: false },
+            })
+          }
+        >
+          Reset view
+        </ImButton>
+        {knockout && (
+          <span style={{ color: model.actors[knockout.s]?.color }}>
+            {knockoutText(model, knockout)}
+          </span>
+        )}
       </div>
 
-      <div className="flex min-h-0 flex-1 gap-1.5">
-        <div className="relative min-w-0 flex-1 overflow-hidden border border-solid border-[var(--im-border)]">
+      <Scrubber
+        model={model}
+        t={shownTime}
+        first={first}
+        last={last}
+        onSeek={seek}
+      />
+
+      <div className="flex min-h-0 flex-1 gap-2">
+        <div className="relative min-w-0 flex-1 overflow-hidden">
           {mode === '3D' ? (
             <Replay3D {...shared} hideRoof={hideRoof} />
           ) : (
@@ -441,33 +457,14 @@ const Player = ({
             </div>
           )}
         </div>
-        <div className="flex min-h-0 w-[236px] flex-col gap-1.5">
-          <Roster
-            model={model}
-            t={shownTime}
-            options={options}
-            selected={selected}
-            onSelect={onSelect}
-          />
-          {selected && <SelectedPlayer actor={selected} t={shownTime} />}
-          <Feed
-            model={model}
-            t={shownTime}
-            selected={selected}
-            limitBreaks={limitBreaks}
-            onSeek={seek}
-          />
-        </div>
+        <Roster
+          model={model}
+          t={shownTime}
+          options={options}
+          selected={selected}
+          onSelect={onSelect}
+        />
       </div>
-
-      <Scrubber
-        model={model}
-        t={shownTime}
-        first={first}
-        last={last}
-        selected={selected}
-        onSeek={seek}
-      />
     </div>
   );
 };

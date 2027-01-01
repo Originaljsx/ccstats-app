@@ -1,17 +1,10 @@
 import { t as tr } from '../lang';
+import type { ReactNode } from 'react';
 import { iconUrl } from '../stats/gameData';
 import { Hover, JobIcon } from '../stats/imgui';
 import { CC, withAlpha } from '../stats/match';
 import { getSettings } from '../stats/settings';
-import {
-  DAMAGE,
-  MP,
-  SELECT,
-  SHIELD,
-  gaugeOf,
-  limitGaugeColor,
-  shortNumber,
-} from './draw';
+import { MP, RED, SHIELD, gaugeOf, limitGaugeColor } from './draw';
 import {
   GUARDIAN_ACTION_ICON,
   GUARD_ACTION_ICON,
@@ -23,70 +16,54 @@ import type { Actor, ReplayModel } from './model';
 import type { ViewOptions } from './options';
 import { stateAt, type ActorState } from './track';
 
-const percent = (value: number) => `${Math.min(1, value) * 100}%`;
-
+/** From one height to another in the bars, in pixels. `value` is 0-1. */
 const Bar = ({
+  from,
+  to,
   value,
   color,
-  height = 2,
-  shield = 0,
 }: {
-  /** 0-1 */
+  from: number;
+  to: number;
   value: number;
   color: string;
-  height?: number;
-  shield?: number;
 }) => (
-  <div className="relative bg-black/60" style={{ height }}>
-    <div
-      className="h-full"
-      style={{ width: percent(value), background: color }}
-    />
-    <div
-      className="absolute top-0 h-0.5"
-      style={{ width: percent(shield), background: SHIELD }}
-    />
-  </div>
+  <div
+    className="absolute left-0"
+    style={{
+      top: from,
+      height: to - from,
+      width: `${Math.min(1, value) * 100}%`,
+      background: color,
+    }}
+  />
 );
 
 /** With whole seconds on it. */
 const Icon = ({
-  name,
   icon,
   left,
-  state,
   tip,
   isDim = false,
 }: {
-  name: string;
   icon: number;
   left: number;
-  state: string;
-  tip: string;
+  tip: ReactNode;
   isDim?: boolean;
 }) => (
-  <Hover
-    className="relative -top-0.5 h-[15px]"
-    tip={
-      <div className="max-w-[260px]">
-        <div>
-          {tr(name)} <span style={{ color: CC.grey }}>{tr(state)}</span>
-        </div>
-        {tr(tip)}
-      </div>
-    }
-  >
+  <Hover className="relative" tip={tip}>
     <img
-      className="block h-4"
+      className="block h-[18px]"
       src={iconUrl(icon)}
-      alt={name}
-      style={{ filter: isDim ? 'grayscale(1) brightness(0.5)' : undefined }}
+      alt=""
+      style={{ filter: isDim ? 'brightness(0.35)' : undefined }}
     />
     {left > 0 && (
       <span
-        className="absolute inset-x-0 -bottom-px text-center text-[10px] font-bold leading-[10px]"
+        className="absolute inset-x-0 -bottom-px text-center text-[12px] leading-[12px]"
         style={{
-          textShadow: '0 0 2px #000, 1px 1px 1px #000, -1px -1px 1px #000',
+          textShadow:
+            '1px 1px #000, -1px -1px #000, 1px -1px #000, -1px 1px #000',
         }}
       >
         {left}
@@ -96,9 +73,9 @@ const Icon = ({
 );
 
 const cooldownText = (life: ActorState['life'], left: number) => {
-  if (life === 'left') return 'left the match';
-  if (life === 'dead') return 'knocked out';
-  return left ? tr('{0}s left', left) : 'ready';
+  if (life === 'left') return tr('Left the match.');
+  if (life === 'dead') return tr('Knocked out.');
+  return left ? tr('{0}s left.', left) : tr('Ready.');
 };
 
 const CooldownIcon = ({
@@ -113,22 +90,65 @@ const CooldownIcon = ({
   life: ActorState['life'];
 }) => {
   const shown = life === 'alive' ? left : 0;
+  const about = tr(
+    '{0} cooldown: {0} can be used every 30s. A knockout resets it.',
+    tr(skill),
+  );
   return (
     <Icon
-      name={tr('{0} cooldown', tr(skill))}
       icon={icon}
       left={shown}
-      state={cooldownText(life, shown)}
-      tip={tr('{0} can be used every 30s. A knockout resets it.', tr(skill))}
+      tip={`${about} ${cooldownText(life, shown)}`}
       isDim={life !== 'alive' || shown > 0}
     />
   );
 };
 
 const HP_TEXT = {
-  alive: ({ hp }: ActorState) => shortNumber(hp),
-  dead: () => <span style={{ color: DAMAGE }}>{tr('KO')}</span>,
+  alive: ({ hp }: ActorState) => `${(hp / 1000).toFixed(1)}k`,
+  dead: () => <span style={{ color: RED }}>{tr('KO')}</span>,
   left: () => tr('Left'),
+};
+const SHADES = { alive: 0.3, dead: 0.12, left: 0.3 };
+
+const Bars = ({
+  actor,
+  state,
+  gauge,
+}: {
+  actor: Actor;
+  state: ActorState;
+  gauge: number | undefined;
+}) => {
+  const isAlive = state.life === 'alive';
+  return (
+    <div className="relative h-2.5">
+      {isAlive && (
+        <div
+          className="absolute inset-x-0 top-0 bg-black/70"
+          style={{ height: gauge === undefined ? 7 : 10 }}
+        />
+      )}
+      {gauge !== undefined && (
+        <>
+          <Bar from={8} to={10} value={1} color="rgba(0, 0, 0, 0.7)" />
+          <Bar from={8} to={10} value={gauge} color={limitGaugeColor(gauge)} />
+        </>
+      )}
+      {isAlive && (
+        <>
+          <Bar
+            from={0}
+            to={4.5}
+            value={state.hp / (state.maxHp || 1)}
+            color={actor.color}
+          />
+          <Bar from={0} to={1.5} value={state.shield / 100} color={SHIELD} />
+          <Bar from={5} to={7} value={state.mp / 10000} color={MP} />
+        </>
+      )}
+    </div>
+  );
 };
 
 const Player = ({
@@ -149,42 +169,44 @@ const Player = ({
   const state = stateAt(actor.track, t);
   const { life } = state;
   const isAlive = life === 'alive';
-  const hasLeft = life === 'left';
-  const gauge = gaugeOf(actor, state, t);
+  const { localPlayer } = getSettings().colors;
   const icons = isAlive
     ? playerIconsAt(actor, t, { ...options, amps: false })
     : [];
   const guardian = guardianCooldownAt(model, actor, t);
+  const otherColor = isAlive ? CC.white : '#909090';
   return (
     <div
-      className="im-row-hover mb-px flex cursor-pointer items-center gap-[5px] px-1 py-0.5"
+      className="mb-0.5 flex h-8 cursor-pointer gap-[5px] pl-[3px] pr-1"
       onClick={onClick}
       style={{
-        background: withAlpha(hasLeft ? CC.grey3 : actor.color, 0.3),
-        outline: isSelected ? `1px solid ${SELECT}` : undefined,
-        opacity: isAlive ? 1 : 0.55,
+        background: withAlpha(
+          life === 'left' ? CC.grey3 : actor.color,
+          SHADES[life],
+        ),
+        outline: isSelected ? `1px solid ${localPlayer}` : undefined,
+        outlineOffset: -1,
       }}
     >
-      <JobIcon job={actor.job} size={20} />
+      <div className="mt-1" style={{ opacity: isAlive ? 1 : 0.5 }}>
+        <JobIcon job={actor.job} size={22} />
+      </div>
       <div className="min-w-0 flex-1">
-        <div className="flex justify-between gap-1.5 leading-[15px]">
+        <div className="flex h-[21px] gap-[3px] leading-[18px]">
           <span
-            className="flex-1 truncate"
-            style={{
-              color: actor.isLocal
-                ? getSettings().colors.localPlayer
-                : CC.white,
-            }}
+            className="flex-1 overflow-hidden whitespace-nowrap"
+            style={{ color: actor.isLocal ? localPlayer : otherColor }}
           >
             {actor.name}
           </span>
           {icons.length > 0 && (
-            <span className="flex h-[15px] gap-px">
-              {icons.map((icon) => (
+            <span className="flex gap-px">
+              {icons.map(({ name, icon, left, tip }) => (
                 <Icon
-                  key={icon.name}
-                  {...icon}
-                  state={tr('{0}s left', icon.left)}
+                  key={name}
+                  icon={icon}
+                  left={left}
+                  tip={`${tr(name)}: ${tr(tip)} ${tr('{0}s left.', left)}`}
                 />
               ))}
             </span>
@@ -203,20 +225,11 @@ const Player = ({
             left={guardCooldownAt(model, actor, t)}
             life={life}
           />
-          <span className="min-w-[37px] text-right tabular-nums">
+          <span className="min-w-[35px] text-right">
             {HP_TEXT[life](state)}
           </span>
         </div>
-        <Bar
-          value={hasLeft ? 0 : state.hp / (state.maxHp || 1)}
-          color={actor.barColor}
-          height={5}
-          shield={isAlive ? state.shield / 100 : 0}
-        />
-        <Bar value={hasLeft ? 0 : state.mp / 10000} color={MP} />
-        {gauge !== undefined && (
-          <Bar value={gauge} color={limitGaugeColor(gauge)} />
-        )}
+        <Bars actor={actor} state={state} gauge={gaugeOf(actor, state, t)} />
       </div>
     </div>
   );
@@ -235,7 +248,7 @@ const Roster = ({
   selected: Actor | undefined;
   onSelect: (actor: Actor | undefined) => void;
 }) => (
-  <div>
+  <div className="w-[210px] shrink-0 overflow-y-auto">
     {model.players.map((actor) => (
       <Player
         key={actor.index}

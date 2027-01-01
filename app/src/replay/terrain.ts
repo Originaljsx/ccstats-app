@@ -156,7 +156,7 @@ export const topAt = (t: Terrain, x: number, y: number, radius: number) => {
 };
 
 /** Pixels to keep free around the players, for the gauge and the labels. */
-const FREE = { side: 24, top: 84, bottom: 24 };
+const FREE = { side: 24, top: 84, bottom: 34 };
 /** The labels are bigger in 3D. */
 const FREE_3D = { side: 48, top: 120, bottom: 24 };
 

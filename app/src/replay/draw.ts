@@ -8,7 +8,7 @@ import {
   playerIconsAt,
   type PlayerIcon,
 } from './icons';
-import { limitGaugeAt, type Actor, type Cast, type ReplayModel } from './model';
+import { limitGaugeAt, type Actor, type ReplayModel } from './model';
 import type { ViewOptions } from './options';
 import type { Terrain } from './terrain';
 import { spansAt, type ActorState } from './track';
@@ -26,17 +26,14 @@ export type ViewProps = {
   time: { readonly current: number };
   selected: Actor | undefined;
   onSelect: (actor: Actor | undefined) => void;
+  /** They moved the 2D view. */
+  onDrag: () => void;
   options: ViewOptions;
+  /** Goes back to the starting view when it changes. */
+  resets: number;
 };
 
-/** In ms of replay time. */
-export const EFFECT_MS = 900;
-export const TRAIL_MS = 4000;
-/** Jumps in a trail are a respawn or teleport. */
-export const TRAIL_GAP = 12;
-export const DAMAGE = '#ff5a4d';
-export const HEAL = '#5dff7a';
-export const SELECT = '#ffff66';
+export const RED = '#e0453c';
 export const CRYSTAL = '#7fe9ff';
 export const SHIELD = '#ffe97f';
 export const MP = '#22d3c5';
@@ -44,11 +41,8 @@ export const MP = '#22d3c5';
 export const limitGaugeColor = (gauge: number) =>
   gauge >= 1 ? '#ffe34f' : '#dc8c1e';
 
-export const shortNumber = (n: number) =>
-  n >= 10000 ? `${(n / 1000).toFixed(1)}k` : String(n);
-
 export const font = (px: number, weight = 'bold') =>
-  `${weight} ${px}px "Segoe UI", Tahoma, sans-serif`;
+  `${weight} ${px}px 'Noto Sans', 'Segoe UI', Arial, sans-serif`;
 
 const images = new Map<number, HTMLImageElement>();
 
@@ -80,67 +74,50 @@ export const drawText = (
   ctx.fillText(text, x, y);
 };
 
-/** `size` is the height of the HP bar. */
-type Bars = { x: number; bottom: number; width: number; size: number };
+/** Text with a shadow. */
+export const drawLabel = (
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  color = '#ffffff',
+) => {
+  ctx.fillStyle = '#000000';
+  ctx.fillText(text, x + 1, y + 1);
+  ctx.fillStyle = color;
+  ctx.fillText(text, x, y);
+};
 
-/** Returns the top. Knocked out players keep their limit gauge. */
+/** At a scale of 1 it's as big as in the plugin. */
+type Bars = { x: number; bottom: number; width: number; scale: number };
+
+/** HP and shield, MP, limit gauge. Knocked out players keep their gauge. */
 export const drawBars = (
   ctx: CanvasRenderingContext2D,
   state: ActorState,
   color: string,
   gauge: number | undefined,
-  { x, bottom, width, size }: Bars,
+  { x, bottom, width, scale }: Bars,
 ) => {
   const isAlive = state.life === 'alive';
-  const rows = [
-    ...(isAlive
-      ? [
-          { value: state.hp / (state.maxHp || 1), color, height: 1 },
-          { value: state.mp / 10000, color: MP, height: 0.4 },
-        ]
-      : []),
-    ...(gauge === undefined
-      ? []
-      : [{ value: gauge, color: limitGaugeColor(gauge), height: 0.4 }]),
-  ];
-  const gap = size / 8;
-  const height = rows.reduce((sum, r) => sum + r.height * size + gap, gap);
-  if (rows.length === 0) return bottom;
-  const y = bottom - height;
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
-  ctx.fillRect(x - gap, y, width + 2 * gap, height);
-  let top = y + gap;
-  rows.forEach((bar) => {
-    ctx.fillStyle = bar.color;
-    ctx.fillRect(x, top, width * Math.min(1, bar.value), bar.height * size);
-    top += bar.height * size + gap;
-  });
-  if (isAlive && state.shield > 0) {
-    ctx.fillStyle = SHIELD;
-    const shield = Math.min(1, state.shield / 100);
-    ctx.fillRect(x, y + gap, width * shield, size / 2);
-  }
-  return y;
-};
-
-/** The bar of a cast with its name below. `x` is the middle. */
-export const drawCast = (
-  ctx: CanvasRenderingContext2D,
-  cast: Cast,
-  t: number,
-  x: number,
-  y: number,
-  width: number,
-) => {
-  const done = Math.min(1, (t - cast.from) / Math.max(1, cast.to - cast.from));
-  const height = width / 18;
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
-  ctx.fillRect(x - width / 2 - 1, y - 1, width + 2, height + 2);
-  ctx.fillStyle = '#ffb347';
-  ctx.fillRect(x - width / 2, y, width * done, height);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'top';
-  drawText(ctx, cast.name, x, y + height + 2, '#ffd9a0');
+  const gaugeAt = isAlive ? 8 : 0;
+  const height = gaugeAt + (gauge === undefined ? 0 : 3);
+  const top = bottom - height * scale;
+  if (height === 0) return top;
+  const bar = (from: number, to: number, value: number, fill: string) => {
+    ctx.fillStyle = fill;
+    const filled = width * Math.min(1, value);
+    ctx.fillRect(x, top + from * scale, filled, (to - from) * scale);
+  };
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.82)';
+  ctx.fillRect(x - scale, top - scale, width + 2 * scale, bottom - top + scale);
+  if (gauge !== undefined)
+    bar(gaugeAt, gaugeAt + 2, gauge, limitGaugeColor(gauge));
+  if (!isAlive) return top;
+  bar(0, 4.5, state.hp / (state.maxHp || 1), color);
+  bar(0, 2, state.shield / 100, SHIELD);
+  bar(5, 7, state.mp / 10000, MP);
+  return top;
 };
 
 /** Their job's icon in a circle of their color. */
@@ -220,7 +197,8 @@ export const drawIconRow = (
     ctx.drawImage(image, x - edge, bottom - height - edge, size, size);
     x += height;
   });
-  ctx.font = font(Math.max(7, Math.round(height * 0.55)));
+  const size = Math.max(8, height * 0.65);
+  ctx.font = font(size, 'normal');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   icons.forEach((icon) => {
@@ -229,8 +207,8 @@ export const drawIconRow = (
     const width = (height * image.width) / image.height;
     ctx.drawImage(image, x, bottom - height, width, height);
     const middle = x + width / 2;
-    const y = bottom - height * 0.2;
-    drawText(ctx, String(icon.left), middle, y, '#ffffff', height * 0.15);
+    const y = bottom + 1 - size / 2;
+    drawText(ctx, String(icon.left), middle, y, '#ffffff', height * 0.14);
     x += width + 1;
   });
 };

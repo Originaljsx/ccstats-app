@@ -52,9 +52,6 @@ const loadArt = cached('Gauge', async (url: string) => {
 const progressAt = (series: ProgressPoint[] = [], epoch: number) =>
   series.findLast(({ t }) => t <= epoch)?.p ?? 0;
 
-const OUTLINE =
-  '-1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 2px 3px rgba(0, 0, 0, 0.8)';
-
 const TeamBand = ({
   name,
   progress,
@@ -67,11 +64,11 @@ const TeamBand = ({
   isLeft: boolean;
 }) => (
   <div
-    className={`flex flex-1 items-center justify-between text-[16px] ${
-      isLeft ? 'pl-[22px] pr-[18px]' : 'flex-row-reverse pl-[18px] pr-[22px]'
+    className={`flex flex-1 items-center justify-between ${
+      isLeft ? 'pl-[22px] pr-3' : 'flex-row-reverse pl-3 pr-[22px]'
     }`}
     style={{
-      background: `linear-gradient(${isLeft ? 90 : 270}deg, ${color}00, ${color}cc 22%, ${color}66)`,
+      background: `linear-gradient(${isLeft ? 90 : 270}deg, ${color}00, ${color}d0)`,
     }}
   >
     <span>{tr(name).toUpperCase()}</span>
@@ -89,14 +86,14 @@ const Diamond = ({
   color: string;
   isCrystal?: boolean;
 }) => {
-  const size = isCrystal ? 13 : 10;
+  // Across from corner to corner it's 16 and 12 pixels.
+  const size = isCrystal ? 11.3 : 8.5;
   const style: CSSProperties = {
     left: `${at * 100}%`,
     width: size,
     height: size,
     background: isCrystal ? color : '#111',
-    border: `2px solid ${isCrystal ? '#fff' : color}`,
-    boxShadow: isCrystal ? `0 0 6px ${color}` : undefined,
+    border: isCrystal ? '1.5px solid #fff' : `2px solid ${color}`,
   };
   return (
     <div
@@ -117,17 +114,17 @@ const Track = ({
   right: number;
   crystal: number;
 }) => (
-  <div className="relative mt-px h-[26px]">
+  <div className="relative mt-0.5 h-6">
     {frame && (
       <div
-        className="absolute inset-0 border-x-[24px] border-solid"
+        className="absolute inset-0 border-x-[16px] border-solid"
         style={{
-          borderImage: `url(${frame}) 0 34 fill / 0 24px stretch`,
+          borderImage: `url(${frame}) 0 30 fill / 0 16px stretch`,
         }}
       />
     )}
     <div
-      className="absolute inset-x-6 inset-y-1.5 bg-[#101010]"
+      className="absolute inset-x-3 inset-y-1.5 bg-[#101010]"
       style={{ outline: frame ? undefined : '1px solid #ddd' }}
     >
       {/* Best progress of each team, towards the other side. */}
@@ -135,14 +132,14 @@ const Track = ({
         className="absolute inset-y-0 right-1/2"
         style={{
           width: `${Math.min(100, right) / 2}%`,
-          background: `linear-gradient(${RED}aa, ${RED})`,
+          background: RED,
         }}
       />
       <div
         className="absolute inset-y-0 left-1/2"
         style={{
           width: `${Math.min(100, left) / 2}%`,
-          background: `linear-gradient(${BLUE}aa, ${BLUE})`,
+          background: BLUE,
         }}
       />
       <div className="absolute -inset-y-0.5 left-1/2 w-px bg-white/70" />
@@ -176,14 +173,9 @@ const CrystalGauge = ({ model, match, timeline, time, showTimer }: Props) => {
   const epoch = time - model.offset;
   const teams = ([left, right] as const).map((team) => {
     const progress = progressAt(timeline?.teamProgress[team], epoch);
-    const mid = progressAt(timeline?.teamMidProgress[team], epoch);
     return {
       progress,
       text: timeline ? `${progress.toFixed(1)}%` : '',
-      checkpoint:
-        progress >= 50 && mid < 100
-          ? tr('checkpoint {0}%', Math.round(mid))
-          : '',
     };
   });
   const [own, enemy] = teams;
@@ -198,22 +190,21 @@ const CrystalGauge = ({ model, match, timeline, time, showTimer }: Props) => {
 
   return (
     <div
-      className="pointer-events-none absolute left-1/2 top-1.5 min-w-80 -translate-x-1/2 select-none"
+      className="pointer-events-none absolute left-1/2 top-1.5 min-w-[260px] -translate-x-1/2 select-none"
       style={{
-        width: 'min(760px, calc(100% - 250px))',
-        fontFamily: '"Segoe UI", Tahoma, sans-serif',
-        textShadow: OUTLINE,
+        width: 'min(640px, calc(100% - 20px))',
+        textShadow: '1px 1px #000',
       }}
     >
-      <div className="flex h-[26px] whitespace-nowrap font-extrabold italic tracking-[1.5px] text-white">
+      <div className="relative flex h-[22px] whitespace-nowrap">
         <TeamBand name={left} progress={own?.text ?? ''} color={BLUE} isLeft />
         <div
-          className="w-[170px] shrink-0"
+          className="w-[150px] shrink-0"
           style={{
             background: art
               ? `url(${art.plate}) center / 100% 100% no-repeat`
               : '#222',
-            filter: 'brightness(0.32)',
+            filter: 'brightness(0.38)',
           }}
         />
         <TeamBand
@@ -223,8 +214,8 @@ const CrystalGauge = ({ model, match, timeline, time, showTimer }: Props) => {
           isLeft={false}
         />
         <span
-          className={`absolute left-1/2 top-0 -translate-x-1/2 leading-[26px] ${
-            isOvertime ? 'text-[13px] text-[#ffb347]' : 'text-[17px]'
+          className={`absolute left-1/2 top-0 -translate-x-1/2 leading-[22px] ${
+            isOvertime ? 'text-[#ffb347]' : ''
           }`}
         >
           {isOvertime ? tr('OVERTIME') : clock}
@@ -232,32 +223,24 @@ const CrystalGauge = ({ model, match, timeline, time, showTimer }: Props) => {
       </div>
 
       {timeline && (
-        <>
-          <Track
-            frame={art?.frame}
-            left={own?.progress ?? 0}
-            right={enemy?.progress ?? 0}
-            crystal={left === 'Astra' ? crystal : -crystal}
-          />
-          <div className="flex justify-between px-[22px] pt-px text-[11px] text-[#ddd]">
-            <span>{own?.checkpoint}</span>
-            <span>{enemy?.checkpoint}</span>
-          </div>
-        </>
+        <Track
+          frame={art?.frame}
+          left={own?.progress ?? 0}
+          right={enemy?.progress ?? 0}
+          crystal={left === 'Astra' ? crystal : -crystal}
+        />
       )}
       {timer && (
         <div className="pointer-events-auto absolute left-1/2 top-full -translate-x-1/2 text-center">
           <Hover tip={timer.tip} block>
             <img
-              className="mx-auto mt-0.5 block"
+              className="mx-auto mt-1.5 block"
               src={iconUrl(timer.icon)}
               alt={timer.name}
               width={27}
               height={36}
             />
-            <span className="whitespace-nowrap text-[13px] font-bold text-white">
-              {timer.text}
-            </span>
+            <span className="whitespace-nowrap">{timer.text}</span>
           </Hover>
         </div>
       )}

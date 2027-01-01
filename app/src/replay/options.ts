@@ -1,9 +1,5 @@
 export type ViewOptions = {
   names: boolean;
-  trails: boolean;
-  targets: boolean;
-  /** Lines and numbers of damage and healing. */
-  effects: boolean;
   follow: boolean;
   kits: boolean;
   /** The arena's events. */
@@ -24,9 +20,6 @@ export type ViewOptions = {
 
 export const DEFAULT_OPTIONS: ViewOptions = {
   names: true,
-  trails: true,
-  targets: false,
-  effects: true,
   follow: false,
   kits: true,
   arena: true,

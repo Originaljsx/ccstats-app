@@ -2,19 +2,14 @@ import { t as tr } from '../lang';
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { ImButton, Tooltip } from '../stats/imgui';
+import { Tooltip } from '../stats/imgui';
 import { getJob } from '../stats/match';
+import { getSettings } from '../stats/settings';
 import {
   CRYSTAL,
-  DAMAGE,
-  EFFECT_MS,
-  HEAL,
   LAST_USE_SCALE,
-  SELECT,
-  TRAIL_GAP,
-  TRAIL_MS,
+  RED,
   drawBars,
-  drawCast,
   drawIconRow,
   drawJob,
   drawText,
@@ -40,13 +35,7 @@ import {
 import { newPool } from './pool';
 import { isOn, itemsAt, shortName, type Item, type ItemOf } from './scene';
 import { heightAt, middleOf, startView, topAt, type Terrain } from './terrain';
-import {
-  positionAt,
-  spansAt,
-  stateAt,
-  type ActorState,
-  type Spot,
-} from './track';
+import { stateAt, type ActorState, type Spot } from './track';
 
 const BACKGROUND = 0x0d0e12;
 /** Starting angle, in radians. Same as on the website. */
@@ -297,7 +286,7 @@ const newItemPainter = (
     const { radius, color, edge, filledBy } = item;
     const isFilled = filledBy && modelOf(filledBy);
     if (item.fill && !isFilled) showRing(item, [0, radius], color, item.fill);
-    if (item.isThick)
+    if (edge && item.isThick)
       showRing(item, [radius - 0.2, radius + 0.6], '#000000', 0.95, 8);
     const width: [number, number] = item.isThick
       ? [radius - 0.05, radius + 0.45]
@@ -398,56 +387,18 @@ const newItemPainter = (
   };
 };
 
-const MAX_LINES = 160;
-
-/** Lines between players, that fade. */
-const newLines = (scene: THREE.Scene) => {
-  const geometry = new THREE.BufferGeometry();
-  const numbers = () =>
-    new THREE.BufferAttribute(new Float32Array(MAX_LINES * 6), 3);
-  const [position, color] = [numbers(), numbers()];
-  geometry.setAttribute('position', position);
-  geometry.setAttribute('color', color);
-  const lines = new THREE.LineSegments(
-    geometry,
-    new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false }),
-  );
-  lines.frustumCulled = false;
-  lines.renderOrder = 5;
-  scene.add(lines);
-  let used = 0;
-  return {
-    add: (from: Spot, to: Spot, hex: string, strength: number) => {
-      if (used >= MAX_LINES * 2) return;
-      const { r, g, b } = new THREE.Color(hex).multiplyScalar(strength);
-      [from, to].forEach(({ x, y, z }) => {
-        position.setXYZ(used, x, z + 1.6, y);
-        color.setXYZ(used, r, g, b);
-        used += 1;
-      });
-    },
-    endFrame: () => {
-      geometry.setDrawRange(0, used);
-      position.needsUpdate = true;
-      color.needsUpdate = true;
-      used = 0;
-    },
-  };
-};
-
 const LABEL_W = 256;
 const LABEL_H = 146;
 /** Fraction of the view height. */
 const LABEL_SIZE = 0.1;
-/** From the top: the cast, the buff icons, the bars and the name. */
-const BARS = { x: 43, bottom: 110, width: 170, size: 12 };
+/** From the top: the buff icons, the bars and the name. */
+const BARS = { x: 43, bottom: 110, width: 170, scale: 2.4 };
 const NAME_Y = 128;
 /** Fits 6 icons. */
 const ICONS_W = 320;
 const ICONS_H = 64;
 /** Fraction of the view height. */
 const ICON_SIZE = 0.0216;
-const TRAIL_POINTS = 21;
 
 const drawLabel = (
   ctx: CanvasRenderingContext2D,
@@ -458,10 +409,6 @@ const drawLabel = (
 ) => {
   const { life } = state;
   const isMarked = actor === selected || actor.isLocal;
-  const cast = life === 'alive' ? spansAt(actor.casts, t)[0] : undefined;
-  ctx.font = font(17, 'normal');
-  if (cast) drawCast(ctx, cast, t, LABEL_W / 2, 6, 158);
-
   ctx.globalAlpha = life === 'alive' ? 1 : 0.55;
   ctx.font = font(11);
   const isNamed = options.names || actor === selected;
@@ -472,15 +419,16 @@ const drawLabel = (
   ctx.font = font(11);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  drawText(ctx, name, left + 36, NAME_Y, isMarked ? SELECT : '#ffffff', 5);
+  const color = isMarked ? getSettings().colors.localPlayer : '#ffffff';
+  drawText(ctx, name, left + 36, NAME_Y, color, 5);
 
   ctx.textAlign = 'center';
   ctx.font = font(life === 'left' ? 11 : 18);
   if (life === 'left') drawText(ctx, tr('Left'), LABEL_W / 2, 94, '#ffffff', 4);
-  if (life === 'dead') drawText(ctx, tr('KO'), LABEL_W / 2, 94, DAMAGE, 4);
+  if (life === 'dead') drawText(ctx, tr('KO'), LABEL_W / 2, 94, RED, 4);
   ctx.globalAlpha = 1;
   const gauge = gaugeOf(actor, state, t);
-  const top = drawBars(ctx, state, actor.barColor, gauge, BARS);
+  const top = drawBars(ctx, state, actor.color, gauge, BARS);
   const { lastUse } = overheadAt(actor, t, options);
   if (lastUse && life === 'alive') {
     const size = 48 * LAST_USE_SCALE;
@@ -500,7 +448,10 @@ const newPawn = (scene: THREE.Scene, actor: Actor) => {
   nose.position.set(0, 1.15, 0.75);
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(1, 1.25, 32).rotateX(DOWN),
-    new THREE.MeshBasicMaterial({ color: SELECT, side: THREE.DoubleSide }),
+    new THREE.MeshBasicMaterial({
+      color: getSettings().colors.localPlayer,
+      side: THREE.DoubleSide,
+    }),
   );
   ring.position.y = 0.12;
   const guard = new THREE.Mesh(
@@ -531,25 +482,7 @@ const newPawn = (scene: THREE.Scene, actor: Actor) => {
   group.scale.setScalar(PAWN_SCALE);
   group.add(body, nose, ring, guard, label.sprite, icons.sprite);
 
-  const trail = new THREE.Line(
-    new THREE.BufferGeometry(),
-    new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.6 }),
-  );
-  trail.frustumCulled = false;
-  scene.add(group, trail);
-
-  const updateTrail = (at: Spot, t: number) => {
-    let last = at;
-    // Newest first, so respawns just collapse the older points.
-    const points = Array.from({ length: TRAIL_POINTS }, (_, i) => {
-      const back = (i * TRAIL_MS) / (TRAIL_POINTS - 1);
-      const next = positionAt(actor.track, t - back);
-      if (next && Math.hypot(next.x - last.x, next.y - last.y) < TRAIL_GAP)
-        last = next;
-      return new THREE.Vector3(last.x, last.z + 0.25, last.y);
-    });
-    trail.geometry.setFromPoints(points);
-  };
+  scene.add(group);
 
   return {
     actor,
@@ -559,7 +492,6 @@ const newPawn = (scene: THREE.Scene, actor: Actor) => {
       const { selected, options } = props;
       const isAlive = life === 'alive';
       group.visible = Boolean(at);
-      trail.visible = Boolean(at) && options.trails && isAlive;
       if (!at) return;
       group.position.set(at.x, at.z, at.y);
       group.rotation.y = at.h;
@@ -571,7 +503,6 @@ const newPawn = (scene: THREE.Scene, actor: Actor) => {
       ring.visible = actor === selected || actor.isLocal;
       ring.scale.setScalar(actor === selected ? 1.25 : 1);
       guard.visible = isAlive && isGuarding(actor, t);
-      if (trail.visible) updateTrail(at, t);
 
       const overhead = overheadAt(actor, t, options);
       icons.sprite.visible = isAlive;
@@ -581,14 +512,12 @@ const newPawn = (scene: THREE.Scene, actor: Actor) => {
       icons.draw(JSON.stringify([overhead, loaded]), (ctx) =>
         drawIconRow(ctx, overhead, 0, ICONS_H - 4, ICONS_H - 8),
       );
-      const cast = spansAt(actor.casts, t)[0];
       const key = [
         life,
         Math.round((state.hp / (state.maxHp || 1)) * 50),
         Math.round(state.mp / 500),
         state.shield,
         gaugeOf(actor, state, t)?.toFixed(2),
-        cast && `${cast.name}${Math.floor((t - cast.from) / 100)}`,
         overhead.lastUse?.src,
         actor === selected,
         options.names,
@@ -632,19 +561,18 @@ const newView = (
   controls.maxPolarAngle = Math.PI / 2 - 0.04;
   controls.minDistance = 6;
   controls.maxDistance = 400;
-  const reset = (tilt: number) => {
+  const reset = () => {
     const height = Math.max(1, wrap.clientHeight);
     const fov = THREE.MathUtils.degToRad(camera.fov);
-    const look = { tilt, fov };
+    const look = { tilt: TILT, fov };
     const { x, y, zoom } = startView(terrain, wrap.clientWidth, height, look);
     const far = height / 2 / Math.tan(fov / 2) / zoom;
     controls.target.set(x, terrain.minZ, y);
-    // Straight above, it wouldn't know which way is up.
-    const south = Math.max(0.01, far * Math.cos(tilt));
-    camera.position.set(x, terrain.minZ + far * Math.sin(tilt), y + south);
+    const south = far * Math.cos(TILT);
+    camera.position.set(x, terrain.minZ + far * Math.sin(TILT), y + south);
     controls.update();
   };
-  reset(TILT);
+  reset();
 
   const modelOf = isSimple ? () => undefined : getModel;
   const painter = newItemPainter(
@@ -654,7 +582,6 @@ const newView = (
     camera,
     () => wrap.clientHeight,
   );
-  const lines = newLines(scene);
   const pawns = model.players.map((actor) => newPawn(scene, actor));
   const crystal = new THREE.Mesh(
     new THREE.OctahedronGeometry(1.7).scale(1, 1.5, 1),
@@ -678,34 +605,6 @@ const newView = (
     crystal.rotation.y = t / 900;
   };
 
-  const showLines = (states: Map<Actor, ActorState>, t: number) => {
-    const { selected, options } = latest.current;
-    model.players.forEach((actor) => {
-      const state = states.get(actor);
-      const target = model.actors[state?.target ?? -1];
-      const to = target && states.get(target)?.at;
-      if (state?.life !== 'alive' || !state.at || !to || target === actor)
-        return;
-      if (actor === selected) lines.add(state.at, to, SELECT, 1);
-      else if (options.targets) lines.add(state.at, to, actor.color, 0.55);
-    });
-    if (options.effects)
-      model.actions
-        .filter((a) => a.t <= t && a.t > t - EFFECT_MS)
-        .forEach((a) => {
-          const by = model.actors[a.s];
-          const from = by && states.get(by)?.at;
-          a.g.forEach(([index = -1, , kind]) => {
-            const target = model.actors[index];
-            const to = target && states.get(target)?.at;
-            if (!kind || !from || !to || target === by) return;
-            const color = kind === 1 ? DAMAGE : HEAL;
-            lines.add(from, to, color, 1 - (t - a.t) / EFFECT_MS);
-          });
-        });
-    lines.endFrame();
-  };
-
   let request = 0;
   const frame = () => {
     request = requestAnimationFrame(frame);
@@ -725,7 +624,6 @@ const newView = (
       const state = states.get(pawn.actor);
       if (state) pawn.update(state, t, latest.current);
     });
-    showLines(states, t);
     painter.show(itemsAt(model, t, options));
 
     const followed = options.follow && selected && states.get(selected)?.at;
@@ -797,7 +695,6 @@ const newView = (
   canvas.addEventListener('pointerleave', () => setHint(undefined));
 
   return {
-    reset,
     dispose: () => {
       cancelAnimationFrame(request);
       controls.dispose();
@@ -812,38 +709,23 @@ const newView = (
 type Hint = { x: number; y: number; text: string };
 
 const Replay3D = (props: ViewProps & { hideRoof: boolean }) => {
-  const { model, terrain, plan, arena, isSimple, hideRoof } = props;
+  const { model, terrain, plan, arena, isSimple, hideRoof, resets } = props;
   const wrap = useRef<HTMLDivElement>(null);
   const latest = useRef<ViewProps>(props);
   latest.current = props;
-  const view = useRef<ReturnType<typeof newView>>();
   const [hint, setHint] = useState<Hint>();
 
   useEffect(() => {
     if (!wrap.current) return undefined;
     // Cuts off the ceiling (Archeia Harmonias, Clockwork Castletown).
     const roof = hideRoof ? terrain.maxZ + ROOF_HEADROOM : undefined;
-    view.current = newView(wrap.current, latest, roof, setHint);
-    return () => view.current?.dispose();
-  }, [model, terrain, plan, arena, isSimple, hideRoof]);
+    const view = newView(wrap.current, latest, roof, setHint);
+    return () => view?.dispose();
+  }, [model, terrain, plan, arena, isSimple, hideRoof, resets]);
 
   return (
     <div ref={wrap} className="relative size-full">
       {hint && <Tooltip {...hint}>{tr(hint.text)}</Tooltip>}
-      <div className="absolute right-1.5 top-1.5 flex gap-1">
-        <ImButton
-          tip="Look straight down"
-          onClick={() => view.current?.reset(Math.PI / 2)}
-        >
-          {tr('Top')}
-        </ImButton>
-        <ImButton
-          tip="Back to the default angle"
-          onClick={() => view.current?.reset(TILT)}
-        >
-          {tr('Reset view')}
-        </ImButton>
-      </div>
     </div>
   );
 };

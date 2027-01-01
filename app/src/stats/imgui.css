@@ -171,6 +171,7 @@
 
 .im-checkbox {
   display: inline-flex;
+  vertical-align: top;
   align-items: center;
   gap: 6px;
   cursor: default;

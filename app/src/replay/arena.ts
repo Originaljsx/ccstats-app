@@ -48,7 +48,7 @@ const TORNADO_MS = 36_000;
 /** Orbs and gold stay in the object table this long after pickup. */
 const TAKEN_MS = 3100;
 /** Drawn over the rest. */
-const ON_TOP = ['Feather', 'SwiftOrb'];
+export const ON_TOP = ['Feather', 'SwiftOrb'];
 const PICKUPS = ['BombOrb', 'SwiftOrb', 'Gold'];
 
 type Caster = 'Yojimbo' | 'Onmyoji' | 'Antlion' | 'Sabotender' | 'Acutender';
@@ -177,8 +177,7 @@ export const arenaOf = (
           m.kind === 'Feather'
             ? catcherOf(m, events, players)
             : players.find((p) => p.name === m.player),
-      }))
-      .sort((a, b) => ON_TOP.indexOf(a.kind) - ON_TOP.indexOf(b.kind)),
+      })),
     // Some replays only have the healing circles.
     heatWaves: heatWaves.length
       ? heatWaves

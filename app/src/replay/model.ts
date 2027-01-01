@@ -1,4 +1,5 @@
 /** Turns a raw replay (src/main/Replay.ts) into what the views draw. */
+import { t as tr } from '../lang';
 import { getAction, getStatus } from '../stats/gameData';
 import type {
   Replay,
@@ -15,7 +16,6 @@ import {
   matchPlayers,
   teamColor,
 } from '../stats/match';
-import { DEFAULT_COLORS } from '../stats/settings';
 import { arenaOf, type Arena } from './arena';
 import { hasIcon } from './icons';
 import { kitsOf, type Kit } from './kits';
@@ -52,15 +52,6 @@ const CLASS_JOBS: Partial<Record<number, string>> = {
   42: 'PCT',
 };
 
-/** The enemy red is too dark for text and thin bars. */
-const TEXT_COLORS: Partial<Record<string, string>> = {
-  [DEFAULT_COLORS.enemyTeam]: '#ff6b5e',
-};
-const BAR_COLORS: Partial<Record<string, string>> = {
-  [DEFAULT_COLORS.playerTeam]: '#1e9bff',
-  [DEFAULT_COLORS.enemyTeam]: '#ee3030',
-};
-
 export type Status = Span & {
   id: number;
   name: string;
@@ -80,8 +71,6 @@ export type Actor = {
   job: string | undefined;
   team: TeamName | undefined;
   color: string;
-  textColor: string;
-  barColor: string;
   isLocal: boolean;
   statuses: Status[];
   casts: Cast[];
@@ -98,7 +87,6 @@ export type ReplayModel = {
   /** Own team first. */
   players: Actor[];
   crystal: Actor | undefined;
-  actions: EventOf<'a'>[];
   deaths: EventOf<'d'>[];
   /** ms since t0. */
   start: number;
@@ -211,8 +199,6 @@ const actorOf = (
     job: getJob(player?.job)?.abbr ?? CLASS_JOBS[track.job ?? 0],
     team: player?.team,
     color,
-    textColor: TEXT_COLORS[color] ?? color,
-    barColor: BAR_COLORS[color] ?? '#b3b3b3',
     isLocal: Boolean(player && isLocal(match, player)),
     statuses: [],
     casts: [],
@@ -271,7 +257,6 @@ export const buildModel = (
     actors,
     players,
     crystal: actors.find((a) => a.track.kind === 'crystal'),
-    actions: events.filter((e) => e.k === 'a'),
     deaths,
     start,
     end,
@@ -302,4 +287,17 @@ export const matchClock = ({ start }: ReplayModel, t: number) => {
   const sign = t < start && seconds > 0 ? '-' : '';
   const rest = String(seconds % 60).padStart(2, '0');
   return `${sign}${Math.floor(seconds / 60)}:${rest}`;
+};
+
+/** "1:23 Someone knocked out by Someone Else" */
+export const knockoutText = (
+  model: ReplayModel,
+  { t, s, g }: ReplayModel['deaths'][number],
+) => {
+  const victim = model.actors[s]?.name ?? '';
+  const killer = model.actors[g]?.name;
+  const text = killer
+    ? tr('{0} knocked out by {1}', victim, killer)
+    : tr('{0} knocked out', victim);
+  return `${matchClock(model, t)} ${text}`;
 };
