@@ -1,3 +1,5 @@
+import type { LogMatch } from 'pvp-log';
+
 /** The results screen, as crates/game-data reads it. */
 export type GameRank = {
   tier: number;
@@ -36,18 +38,43 @@ export type GameResults = {
   }[];
 };
 
-/** The results come up a few seconds after the match, and clocks differ. */
-const MAX_APART_MS = 120_000;
+/** The PC's clock can be minutes off from the log's. */
+const MAX_APART_MS = 3_600_000;
+const MAX_APART_S = 3;
 /** Someone can leave before the end. */
 const SAME_PLAYERS = 8;
+/** The log's damage is at most a few percent off. */
+const MAX_OFF = 0.1;
 
+/** The same ten can play again right away, so the damage has to fit too. */
 export const resultsOf = (
-  { end, players }: { end: number; players: { name: string }[] },
+  {
+    start,
+    end,
+    players,
+    stats,
+  }: Pick<LogMatch, 'start' | 'end' | 'players' | 'stats'>,
   all: GameResults[],
-) =>
-  all.find(
+) => {
+  const damage = new Map(
+    players.map(({ id, name }) => [name, stats[id]?.scores?.damageDealt ?? 0]),
+  );
+  const fits = (results: GameResults) => {
+    const known = results.players.filter(({ name }) => damage.has(name));
+    const total = known.reduce((sum, p) => sum + p.damageDealt, 0);
+    const off = known.reduce(
+      (sum, p) => sum + Math.abs(p.damageDealt - (damage.get(p.name) ?? 0)),
+      0,
+    );
+    return (
+      known.length >= Math.min(SAME_PLAYERS, results.players.length) &&
+      off <= total * MAX_OFF
+    );
+  };
+  return all.find(
     (results) =>
       Math.abs(results.seen - end) < MAX_APART_MS &&
-      results.players.filter(({ name }) => players.some((p) => p.name === name))
-        .length >= Math.min(SAME_PLAYERS, results.players.length),
+      Math.abs(results.duration - (end - start) / 1000) < MAX_APART_S &&
+      fits(results),
   );
+};

@@ -26,6 +26,8 @@ type Key = (typeof KEYS)[number];
 type Scores = Record<Key, number>;
 type Saved = {
   matchStart: number;
+  /** Seconds. */
+  duration: number;
   arena: string;
   teams: Record<
     'Astra' | 'Umbra',
@@ -37,7 +39,8 @@ type Row = { match: string; folder: string; job: string } & Record<
   [ours: number, saved: number]
 >;
 
-const MAX_APART_MS = 120_000;
+/** The PC's clock can be minutes off. */
+const MAX_APART_MS = 600_000;
 const WORST = 12;
 
 const [matchesFile = '', ...folders] = process.argv.slice(2);
@@ -89,12 +92,16 @@ const compare = (match: LogMatch, folder: string) => {
   const text = JSON.stringify([...ours].sort(([a], [b]) => (a < b ? -1 : 1)));
   const inFolders = byMatch.get(label) ?? new Map<string, string>();
   byMatch.set(label, inFolders.set(folder, text));
-  const theirs = saved.find(
-    (m) =>
-      m.arena === match.arena &&
-      Math.abs(m.matchStart - match.start) < MAX_APART_MS &&
-      playersOf(m).filter((p) => ours.has(p.name)).length >= 8,
-  );
+  const apart = (m: Saved) => Math.abs(m.matchStart - match.start);
+  const [theirs] = saved
+    .filter(
+      (m) =>
+        m.arena === match.arena &&
+        apart(m) < MAX_APART_MS &&
+        Math.abs(m.duration - (match.end - match.start) / 1000) < 3 &&
+        playersOf(m).filter((p) => ours.has(p.name)).length >= 8,
+    )
+    .toSorted((a, b) => apart(a) - apart(b));
   if (!theirs) {
     unsaved.push(label);
     return;
