@@ -29,6 +29,8 @@ jobs:
 
   windows:
     runs-on: windows-latest
+    permissions:
+      contents: write
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -45,11 +47,12 @@ jobs:
       - run: npm ci
       - run: npx tauri build
       - run: cargo test --release -- --include-ignored
-      - run: ./scripts/smoke-test.ps1
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: ccstats
-          path: |
-            target/release/bundle/nsis/*-setup.exe
-            smoke.png
+      - run: ./scripts/smoke-test.ps1 | Tee-Object smoke.txt
+      # The newest build, always under the same release.
+      - if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view test || gh release create test --prerelease --title 'Test build' --notes 'The newest build of main.'
+          $files = Get-ChildItem target\release\bundle\nsis\*-setup.exe, smoke.png, smoke.txt -ErrorAction SilentlyContinue
+          gh release upload test $files.FullName --clobber
