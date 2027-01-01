@@ -59,6 +59,16 @@ const build = () => {
   add(b, 40_000, '33|ts|80039C68|40000001|12C|00|00|00|hash');
   add(
     b,
+    41_000,
+    `261|ts|Change|${A[0]}|Heading|1.5000|PosX|-70.0000|PCTargetID|${B[0]}|hash`,
+  );
+  add(
+    b,
+    42_000,
+    `270|ts|${CRYSTAL[0]}|-1.5709|0000|002D|-10.0000|0.0000|1.5000|hash`,
+  );
+  add(
+    b,
     43_000,
     `20|ts|${A[0]}|${A[1]}|723A|Fall Malefic|${B[0]}|${B[1]}|1.440|-70.00|10.00|1.50|1.50|hash`,
   );
@@ -134,7 +144,10 @@ test('builds a replay of only the match', () => {
   const [alice, bob, crystal] = r.actors;
   expect(alice.job).toBe(0x17);
   expect(crystal.kind).toBe('crystal');
-  expect(alice.pos.slice(5, 10)).toEqual([43_000 - 5100, -70, 10, 1.5, 1.5]);
+  // Memory lines only have what changed.
+  expect(alice.pos.slice(5, 10)).toEqual([41_000 - 5100, -70, 10, 1.5, 1.5]);
+  expect(alice.tgt).toEqual([41_000 - 5100, 1]);
+  expect(crystal.pos.slice(-5)).toEqual([42_000 - 5100, -10, 0, 1.5, -1.57]);
   // Killing blow.
   expect(bob.vit.slice(-4)).toEqual([47_000 - 5100, 0, 60000, 8000]);
 });
@@ -213,16 +226,36 @@ test('returns null when the window holds no players', () => {
   expect(b.build()).toBeNull();
 });
 
-test('puts Doton where the ninja was', () => {
+test('puts Doton under the ninja, as its line has no position', () => {
   const c = new ReplayBuilder(S + 40_000);
   add(c, 5000, '01|ts|472|the Red Sands|hash');
   add(c, 5100, combatant(A, '1E', -80, 10));
-  const line = (rotation: string) =>
-    `${ability(A, A, ['734A', 'Doton'], ['0', '0'], 50000, '6302').split('|').slice(0, 45).join('|')}|0|1|00||01|734A|734A|0.600|${rotation}|hash`;
-  add(c, 50_000, line('E85D'));
-  add(c, 50_500, line('0000'));
+  const extra = (id: string) =>
+    `264|ts|${A[0]}|${id}|00000A3B|0||||1.499|${A[0]}|hash`;
+  add(c, 50_000, extra('734A'));
+  // Salted Earth has a position, so lines without one are ignored.
+  add(c, 51_000, extra('71A6'));
   expect(c.build()!.events.filter((e) => e.k === 'p')).toEqual([
-    expect.objectContaining({ t: 44_900, s: 0, id: 29514 }),
+    { t: 44_900, k: 'p', s: 0, id: 29514, x: -80, y: 10 },
+  ]);
+});
+
+test('keeps where Mesotes was put and moved to, and Seraph', () => {
+  const c = new ReplayBuilder(S + 40_000);
+  add(c, 5000, '01|ts|472|the Red Sands|hash');
+  add(c, 5100, combatant(A, '28', -80, 10));
+  const extra = (id: string, flag: string, at: string) =>
+    `264|ts|${A[0]}|${id}|00000A3B|${flag}|${at}|0.000|${A[0]}|hash`;
+  add(c, 50_000, extra('7252', '1', '12.345|-6.000|1.500'));
+  add(c, 55_000, extra('7253', '1', '20.000|-8.000|1.500'));
+  add(c, 55_500, extra('7235', '1', '3.000|4.000|1.500'));
+  // No circle, then one without a position.
+  add(c, 56_000, extra('723A', '1', '1.000|2.000|1.500'));
+  add(c, 57_000, extra('7253', '0', '||'));
+  expect(c.build()!.events.filter((e) => e.k === 'p')).toEqual([
+    { t: 44_900, k: 'p', s: 0, id: 29266, x: 12.35, y: -6 },
+    { t: 49_900, k: 'p', s: 0, id: 29267, x: 20, y: -8 },
+    { t: 50_400, k: 'p', s: 0, id: 29237, x: 3, y: 4 },
   ]);
 });
 
@@ -259,4 +292,20 @@ test('keeps target marks, by the ID of the player they are on', () => {
     { t: 59_900, k: 'm', s: 1, id: 0, on: false },
   ]);
   expect(r.actors[1].name).toBe('Bob Bb');
+});
+
+test('puts circles at the caster if the log has no places', () => {
+  const line = `${ability(A, A, ['734A', 'Doton'], ['0', '0'], 50000, '6302').split('|').slice(0, 45).join('|')}|0|1|00||01|734A|734A|0.600|E85D|hash`;
+  const places = (...more: string[]) => {
+    const c = new ReplayBuilder(S + 40_000);
+    add(c, 5000, '01|ts|472|the Red Sands|hash');
+    add(c, 5100, combatant(A, '1E', -80, 10));
+    for (const l of [line, ...more]) add(c, 50_000, l);
+    return c.build()!.events.filter((e) => e.k === 'p');
+  };
+  expect(places()).toEqual([
+    expect.objectContaining({ t: 44_900, s: 0, id: 29514 }),
+  ]);
+  const extra = `264|ts|${A[0]}|734A|00000A3B|0||||1.499|${A[0]}|hash`;
+  expect(places(extra)).toHaveLength(1);
 });

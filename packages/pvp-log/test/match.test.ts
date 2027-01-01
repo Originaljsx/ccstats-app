@@ -77,3 +77,34 @@ test('tells casual and custom matches apart', () => {
   expect(typeOf('9C66')).toBe('Custom');
   expect(typeOf('FFFF')).toBeUndefined();
 });
+
+test('goes on with the match after a disconnect', () => {
+  const gone = [A, B, C, D].map((id) => `04|${ts(100)}|${id}|hash`);
+  const back = [
+    `01|${ts(160)}|45C|the Clockwork Castletown|hash`,
+    `02|${ts(160)}|${C}|Player 3|hash`,
+    ...[A, B, C, D].map((id) => joined(161, id, '13', 0, 0)),
+  ];
+  const [match, ...others] = read([
+    ...MATCH.slice(0, -1),
+    ...gone,
+    ...back,
+    `04|${ts(200)}|${A}|hash`,
+    ...MATCH.slice(-1),
+  ]);
+  expect(others).toEqual([]);
+  expect(match!.end - match!.start).toBe(300_000);
+  expect(match!.replay!.actors.map(({ away }) => away)).toEqual([
+    [200_000 - 1000],
+    undefined,
+    undefined,
+    undefined,
+  ]);
+});
+
+test('a match that was left is over', () => {
+  const left = [`01|${ts(100)}|81|Limsa Lominsa|hash`];
+  expect(read([...MATCH.slice(0, -1), ...left, ...MATCH.slice(-1)])).toEqual(
+    [],
+  );
+});

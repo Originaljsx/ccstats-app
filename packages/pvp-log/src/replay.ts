@@ -1,7 +1,7 @@
 /**
- * Builds a replay of a CC match from the log: positions, HP/MP,
+ * Builds a replay of a CC match from the log: positions, HP/MP, targets,
  * actions, casts, statuses and knockouts.
- * Most log lines have a position, which gives about 2 samples a second per player.
+ * Most log lines have a position, which gives 4-5 samples a second per player.
  */
 import type { LogLine } from './line';
 import type { Replay, ReplayActor, ReplayEvent } from './types';
@@ -23,9 +23,32 @@ const STACKING = [3053, 3105];
 const ZONE_GRACE_MS = 30_000;
 /** BNpcName ID. The name itself depends on the game's language. */
 const CRYSTAL = '11350';
+const NO_TARGET = new Set(['', '0', 'E0000000']);
 
-/** Salted Earth, Doton and Advent of Chocobastion, which are put at the caster. */
-const AT_CASTER = new Set([29094, 29514, 39215]);
+/** Has no position in the log. It's always under the ninja. */
+const DOTON = 29514;
+/**
+ * Mesotes (cast and move), Advent of Chocobastion, Summon Seraph, Bishop,
+ * Salted Earth, Doton. Then the summoner's Bahamut and Phoenix.
+ */
+const GROUND_CIRCLES = new Set([
+  29266,
+  29267,
+  39215,
+  29237,
+  29412,
+  29094,
+  DOTON,
+  29673,
+  29678,
+]);
+
+/** Put at the caster if the log doesn't have OverlayPlugin's lines. */
+const AT_CASTER = new Set([29094, DOTON, 39215]);
+
+/** A disconnect removes at least this many players within a few seconds. */
+const LOST_PLAYERS = 4;
+const LOST_MS = 3000;
 
 /** Where position (x) and HP start on each type of line. */
 const POSITION: Readonly<Record<string, number>> = {
@@ -60,6 +83,7 @@ export const decodeEffect = (f: LogLine, at = 8): [number, number] => {
 type Live = {
   actor: ReplayActor;
   index: number;
+  targets: { t: number; id: string | undefined }[];
 };
 
 /** Adds [t, ...values], unless they're the same as the last. */
@@ -87,6 +111,11 @@ export class ReplayBuilder {
   private end?: number;
 
   private done = false;
+
+  /** What the log doesn't say, in case it never does. */
+  private guessed = new Set<ReplayEvent>();
+
+  private hasPlaces = false;
 
   /** AoEs are logged as one line per target. Merge them. */
   private actions = new Map<string, Extract<ReplayEvent, { k: 'a' }>>();
@@ -121,7 +150,7 @@ export class ReplayBuilder {
     if (known || !(isPlayer(id) || crystal)) return known;
     const kind = crystal ? 'crystal' : 'player';
     const actor: ReplayActor = { id, name, kind, pos: [], vit: [], tgt: [] };
-    const added = { actor, index: this.live.size };
+    const added = { actor, index: this.live.size, targets: [] };
     this.live.set(id, added);
     return added;
   }
@@ -177,6 +206,38 @@ export class ReplayBuilder {
     if ((actor.shield.at(-1) ?? 0) !== n) actor.shield.push(this.rel(t), n);
   }
 
+  private memory(f: LogLine, t: number) {
+    if (f[2] === 'Remove') return;
+    const fields: Record<string, string | undefined> = {};
+    for (let i = 4; i < f.length; i += 2) {
+      if (f[i]) fields[f[i] ?? ''] = f[i + 1];
+    }
+    const l = this.get(f[3], fields.Name);
+    if (!l) return;
+    const { actor } = l;
+    actor.job ??= Number(fields.Job) || undefined;
+    const { PosX, PosY, PosZ, Heading } = fields;
+    if (PosX ?? PosY ?? PosZ ?? Heading) {
+      const [, x, y] = actor.pos.slice(-5);
+      // "Add" leaves out fields that are 0.
+      const missing = f[2] === 'Add' ? 0 : '';
+      this.position(l, t, [
+        PosX ?? String(x ?? missing),
+        PosY ?? String(y ?? missing),
+        PosZ,
+        Heading,
+      ]);
+    }
+    const [, hp, maxHp] = actor.vit.slice(-4);
+    if (fields.CurrentMP !== undefined && hp !== undefined) {
+      this.vitals(l, t, [String(hp), String(maxHp), fields.CurrentMP]);
+    }
+    const target = fields.PCTargetID ?? fields.NPCTargetID;
+    if (target === undefined || actor.kind !== 'player') return;
+    const id = NO_TARGET.has(target) ? undefined : target;
+    if (id !== l.targets.at(-1)?.id) l.targets.push({ t: this.rel(t), id });
+  }
+
   private action(f: LogLine, t: number) {
     if (!f[44]) return;
     const src = this.get(f[2], f[3]);
@@ -201,26 +262,35 @@ export class ReplayBuilder {
       // The rotation is only sent with the use. The hits come later.
       if (f[53] && f[53] !== '0000') added.u = true;
       this.events.push(added);
-      const [x, y] = src?.actor.pos.slice(-4) ?? [];
-      if (
-        added.u &&
-        AT_CASTER.has(added.id) &&
-        x !== undefined &&
-        y !== undefined
-      )
-        this.events.push({
-          t: added.t,
-          k: 'p',
-          s: added.s,
-          id: added.id,
-          x,
-          y,
-        });
+      if (added.u && src) this.guess(src, added.id, added.t);
       return added;
     });
     if (!tgt) return;
     const [amount, kind] = decodeEffect(f);
     if (tgt !== src || kind) event.g.push([tgt.index, amount, kind]);
+  }
+
+  private guess({ actor, index: s }: Live, id: number, t: number) {
+    const [x, y] = actor.pos.slice(-4);
+    if (!AT_CASTER.has(id) || x === undefined || y === undefined) return;
+    const event: ReplayEvent = { t, k: 'p', s, id, x, y };
+    this.guessed.add(event);
+    this.events.push(event);
+  }
+
+  /** Target position. The second flag says if there is one. */
+  private placed(f: LogLine, t: number) {
+    this.hasPlaces = true;
+    const id = parseInt(f[3], 16);
+    const l = this.live.get(f[2]);
+    if (!l || !GROUND_CIRCLES.has(id)) return;
+    const given = f[5] === '1' && f[6];
+    if (!given && id !== DOTON) return;
+    const [x = NaN, y = NaN] = given
+      ? [numberOf(f[6]), numberOf(f[7])]
+      : l.actor.pos.slice(-4);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    this.events.push({ t: this.rel(t), k: 'p', s: l.index, id, x, y });
   }
 
   private joined(f: LogLine, t: number) {
@@ -286,6 +356,11 @@ export class ReplayBuilder {
     else if (f[3] === MATCH_END) this.end = this.rel(t);
   }
 
+  private moved(f: LogLine, t: number) {
+    const l = this.live.get(f[2]);
+    if (l) this.position(l, t, [f[6], f[7], f[8], f[3]]);
+  }
+
   private updated(f: LogLine, t: number) {
     const l = this.state(f, t);
     if (l) this.shield(l, t, f[9]);
@@ -323,8 +398,29 @@ export class ReplayBuilder {
       case '37':
       case '38':
         return this.updated(f, t);
+      case '261':
+        return this.memory(f, t);
+      case '264':
+        return this.placed(f, t);
+      case '270':
+      case '271':
+        return this.moved(f, t);
       default:
     }
+  }
+
+  /**
+   * Without the players that were only gone because the log's own player was
+   * disconnected.
+   */
+  private awayOf({ away }: ReplayActor) {
+    const starts = [...this.live.values()].flatMap(
+      ({ actor }) => actor.away?.filter((_, i) => i % 2 === 0) ?? [],
+    );
+    const isLost = (at: number) =>
+      starts.filter((t) => Math.abs(t - at) < LOST_MS).length >= LOST_PLAYERS;
+    const left = away?.filter((_, i) => !isLost(away[i - (i % 2)] ?? 0));
+    return left?.length ? { away: left } : { away: undefined };
   }
 
   /** Null if there was no match. */
@@ -340,6 +436,7 @@ export class ReplayBuilder {
     const indexes = new Map(keep.map((l, i) => [l.index, i]));
     const kept = (i: number) => indexes.get(i) ?? -1;
     const events = this.events.flatMap((e): ReplayEvent[] => {
+      if (this.hasPlaces && this.guessed.has(e)) return [];
       const s = kept(e.s);
       if (e.k === 'a') {
         const g = e.g
@@ -357,7 +454,14 @@ export class ReplayBuilder {
       length: this.last,
       start: this.start,
       end: this.end,
-      actors: keep.map(({ actor }) => actor),
+      actors: keep.map(({ actor, targets }) => ({
+        ...actor,
+        ...this.awayOf(actor),
+        tgt: targets.flatMap(({ t, id }) => [
+          t,
+          id ? kept(this.indexOf(id)) : -1,
+        ]),
+      })),
       events,
     };
   }

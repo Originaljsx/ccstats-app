@@ -102,6 +102,18 @@ class Visit {
     private localPlayer: string | undefined,
   ) {}
 
+  /**
+   * The same arena again, without anything in between, is the same match after a
+   * disconnect.
+   */
+  continuesIn(territory: number) {
+    return (
+      territory === this.territory &&
+      this.start !== undefined &&
+      this.end === undefined
+    );
+  }
+
   add(f: LogLine, t: number): LogMatch | undefined {
     if (this.end !== undefined) {
       if (t > this.end + LATE_MS) return this.finish();
@@ -110,7 +122,9 @@ class Visit {
     }
     if (f[0] === '02') this.localPlayer = f[2];
     if (f[0] === '03') this.joined(f);
-    if (f[0] === '33' && f[3] === MATCH_START && !this.trackers) {
+    if (f[0] === '33' && f[3] === MATCH_START) {
+      // Again after a disconnect.
+      if (this.trackers) return undefined;
       this.start = t;
       // 8003, then the InstanceContent ID.
       this.type = matchTypeOf(parseInt(f[2].slice(4), 16));
@@ -248,7 +262,7 @@ const createTrackers = (start: number) => {
       npcs,
       deaths: deaths.result().map((d) => ({ ...d, t: Math.min(d.t, end) })),
       keyActions: actions.keyActions(),
-      arenaLog: arena.result(),
+      arenaLog: arena.result(built),
       replay: built,
     };
   };
@@ -284,10 +298,11 @@ export class MatchReader {
     const t = timeOfNext(f[1]);
     if (Number.isNaN(t)) return undefined;
     if (f[0] === '02') this.localPlayer = f[2];
+    const territory = zoned ? parseInt(f[2], 16) : 0;
+    if (zoned && this.visit?.continuesIn(territory)) return undefined;
     // Left right after the end.
     const left = zoned ? this.rest() : undefined;
     if (zoned) {
-      const territory = parseInt(f[2], 16);
       const place = arenaOf(territory);
       this.visit = place && new Visit(t, territory, place, this.localPlayer);
     }

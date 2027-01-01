@@ -12,10 +12,13 @@ const BATCH: usize = 1 << 20;
 const BUFFER: usize = 1 << 18;
 
 /// The lines packages/pvp-log reads. The chat is the biggest one it doesn't.
-const KINDS: [&[u8]; 17] = [
+const KINDS: [&[u8]; 21] = [
     b"01", b"02", b"03", b"04", b"20", b"21", b"22", b"23", b"24", b"25", b"26", b"29", b"30",
-    b"33", b"37", b"38", b"39",
+    b"33", b"37", b"38", b"39", b"261", b"264", b"270", b"271",
 ];
+
+const MATCH_START: &str = "40000001";
+const MATCH_END: &str = "40000002";
 
 #[derive(Default, Serialize)]
 pub struct Batch {
@@ -29,6 +32,8 @@ pub struct Batch {
 pub struct Visit {
     pub from: u64,
     pub to: u64,
+    #[serde(skip)]
+    arena: String,
     /// The time in the log.
     entered: String,
     /// The line that says who is playing.
@@ -123,6 +128,8 @@ pub fn find_visits(folder: &Path, name: &str) -> io::Result<Visits> {
     let arenas = arenas();
     let mut found = Visits::default();
     let mut visit: Option<Visit> = None;
+    // The arena of a match that has started and isn't over.
+    let mut playing = None;
     let mut line = vec![];
     let mut at = 0;
     loop {
@@ -135,7 +142,18 @@ pub fn find_visits(folder: &Path, name: &str) -> io::Result<Visits> {
         at += size;
         if line.starts_with(b"02|") {
             found.player = String::from_utf8_lossy(&line).into_owned();
+        } else if line.starts_with(b"33|") {
+            match field(&line, 3) {
+                MATCH_START => playing = visit.as_ref().map(|visit| visit.arena.clone()),
+                MATCH_END => playing = None,
+                _ => {}
+            }
         } else if line.starts_with(b"01|") {
+            // Back after a disconnect.
+            if playing.as_deref() == Some(field(&line, 2)) {
+                continue;
+            }
+            playing = None;
             // With this line, as it ends the match.
             found
                 .visits
@@ -143,6 +161,7 @@ pub fn find_visits(folder: &Path, name: &str) -> io::Result<Visits> {
             visit = is_arena(&line, &arenas).then(|| Visit {
                 from,
                 to: at,
+                arena: field(&line, 2).into(),
                 entered: field(&line, 1).into(),
                 player: found.player.clone(),
             });
@@ -318,6 +337,25 @@ mod tests {
         assert_eq!((open.visits.len(), open.rest), (0, 10));
         let mut logs = Logs::new(folder.clone(), "Network_30200_20261226.log", open.rest)?;
         assert_eq!(logs.read()?.text, "01|t|408|\n21|t|hit|\n");
+        fs::remove_dir_all(&folder)
+    }
+
+    #[test]
+    fn a_disconnect_does_not_end_the_match() -> io::Result<()> {
+        let folder = std::env::temp_dir().join(format!("ccstats-rejoin-{}", std::process::id()));
+        fs::create_dir_all(&folder)?;
+        let name = "Network_30307_20261225.log";
+        let count = |text: &str| -> io::Result<usize> {
+            fs::write(folder.join(name), text)?;
+            Ok(find_visits(&folder, name)?.visits.len())
+        };
+        let (start, end) = ("33|t|x|40000001|\n", "33|t|x|40000002|\n");
+        let rejoined = format!("01|t|408|\n{start}01|t|408|\n{end}01|t|81|\n");
+        assert_eq!(count(&rejoined)?, 1);
+        let twice = format!("01|t|408|\n{start}{end}01|t|408|\n{start}{end}01|t|81|\n");
+        assert_eq!(count(&twice)?, 2);
+        let left = format!("01|t|408|\n{start}01|t|81|\n01|t|408|\n{start}01|t|81|\n");
+        assert_eq!(count(&left)?, 2);
         fs::remove_dir_all(&folder)
     }
 }

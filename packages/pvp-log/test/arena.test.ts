@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { ArenaTracker } from '../src/arena';
 import { splitLine } from '../src/line';
+import type { Replay, ReplayActor } from '../src/types';
 
 const S = Date.parse('2026-12-12T06:00:00.000Z');
 const A = '10000001';
@@ -9,17 +10,36 @@ const NPC = '40000010';
 
 const npc = (name: number, x: number, y: number) =>
   `03|ts|${NPC}||00|1|0000|00||${name}|1|1|1|0|0|||${x}|${y}|0|0|hash`;
+const object = (id: string, kind: string, x: number, y: number) =>
+  `261|ts|Add|${id}|BNpcID|${kind}|PosX|${x}|PosY|${y}|Type|7|hash`;
 const action = (id: number, on: string, flags = '0', value = '0') =>
   `21|ts|${NPC}||${id.toString(16)}||${on}||${flags}|${value}|hash`;
 const gained = (status: number, on: string, stacks = '00') =>
   `26|ts|${status.toString(16)}||10.00|E0000000||${on}||${stacks}|hash`;
 
-const run = (lines: [ms: number, line: string][]) => {
+const run = (lines: [ms: number, line: string][], replay?: Replay) => {
   const tracker = new ArenaTracker(S);
   tracker.add(splitLine('33|ts|80039C68|40000001|12C|hash'), S);
   for (const [ms, line] of lines) tracker.add(splitLine(line), S + ms);
-  return tracker.result();
+  return tracker.result(replay ?? null);
 };
+
+const standing = (id: string, x: number, vit: number[]): ReplayActor => ({
+  id,
+  name: id,
+  kind: 'player',
+  pos: [0, x, 0, 0, 0],
+  vit,
+  tgt: [],
+});
+const replayOf = (...actors: ReplayActor[]): Replay => ({
+  v: 1,
+  zone: 0,
+  t0: S,
+  length: 100_000,
+  actors,
+  events: [],
+});
 
 test('an eruption is one event, and each new stack of Hardcore is another', () => {
   const { events, specials } = run([
@@ -59,4 +79,31 @@ test('a trick floor flips even if nobody is on it', () => {
     x: 30,
     y: 10,
   });
+});
+
+test('a kit went to whoever was healed, 30s before it is back', () => {
+  const full = [0, 60_000, 60_000, 0];
+  const healed = [0, 20_000, 60_000, 0, 40_100, 50_000, 60_000, 0];
+  const { pickups } = run(
+    [
+      [30_000, object('4001', '1EB6A0', 5, 0)],
+      [43_300, '261|ts|Remove|4001|hash'],
+      [70_000, object('4002', '1EB6A0', 5, 0)],
+    ],
+    replayOf(standing(A, 5, full), standing(B, 8, healed)),
+  );
+  expect(pickups).toEqual([{ t: S + 40_000, player: B, x: 8, y: 0 }]);
+});
+
+test('gold went to whoever was closest', () => {
+  const { markers } = run(
+    [
+      [80_000, object('4001', '1EB863', 5, 0)],
+      [90_000, '261|ts|Remove|4001|hash'],
+    ],
+    replayOf(standing(A, 6, []), standing(B, 9, [])),
+  );
+  expect(markers).toMatchObject([
+    { kind: 'Gold', start: S + 80_000, end: S + 90_000, player: A },
+  ]);
 });

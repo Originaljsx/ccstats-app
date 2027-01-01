@@ -46,13 +46,14 @@ export type GameKit = {
   t: number;
 };
 
-/** The log doesn't have the kits, but the game says who took one. */
+/** The game says who took a kit, and the log only if OverlayPlugin is there. */
 export const withKits = (log: LogMatch, kits: GameKit[]): LogMatch => {
   const taken = kits
     .filter(({ t }) => t >= log.start && t <= log.end)
     .map(({ t, kit }) => ({ t, player: kit }));
   const pickups = pickupsAt(log.replay, taken);
-  if (!pickups.length) return log;
+  // The app can have been opened in the middle of it.
+  if (pickups.length <= (log.arenaLog.pickups?.length ?? 0)) return log;
   return { ...log, arenaLog: { ...log.arenaLog, pickups } };
 };
 
