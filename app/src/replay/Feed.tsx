@@ -1,4 +1,6 @@
 /** Knockouts and limit breaks, and everything the selected player does. */
+import { Phrase } from '../stats/imgui';
+import { t as tr } from '../lang';
 import { useMemo, type ReactNode } from 'react';
 import { getAction } from '../stats/gameData';
 import { CC } from '../stats/match';
@@ -92,15 +94,16 @@ const Feed = ({
     if (entry.kind === 'knockout') {
       const killer = actors[entry.event.g];
       return (
-        <>
-          <Name actor={by} /> <span style={{ color: DAMAGE }}>knocked out</span>
-          {killer && (
-            <>
-              {' '}
-              by <Name actor={killer} />
-            </>
-          )}
-        </>
+        <Phrase
+          text={killer ? '{0} {1} by {2}' : '{0} {1}'}
+          parts={[
+            <Name key="victim" actor={by} />,
+            <span key="knockout" style={{ color: DAMAGE }}>
+              {tr('knocked out')}
+            </span>,
+            <Name key="killer" actor={killer} />,
+          ]}
+        />
       );
     }
     const { id, g } = entry.event;
@@ -111,7 +114,7 @@ const Feed = ({
     );
     return (
       <>
-        <Name actor={by} fallback="Something" />{' '}
+        <Name actor={by} fallback={tr('Something')} />{' '}
         <span style={{ color: isLimitBreak ? CC.yellow : CC.white }}>
           {getAction(id)?.name}
         </span>
@@ -125,7 +128,7 @@ const Feed = ({
             </span>
           </span>
         ))}
-        {hits.length > TARGETS && ` +${hits.length - TARGETS} more`}
+        {hits.length > TARGETS && ` ${tr('+{0} more', hits.length - TARGETS)}`}
       </>
     );
   };
@@ -134,9 +137,11 @@ const Feed = ({
     <div className="im-child min-h-[60px] flex-1 p-1">
       {shown.length === 0 && (
         <span style={{ color: CC.grey }}>
-          {selected
-            ? 'Nothing yet.'
-            : 'Knockouts and limit breaks show here. Select a player to see their actions.'}
+          {tr(
+            selected
+              ? 'Nothing yet.'
+              : 'Knockouts and limit breaks show here. Select a player to see their actions.',
+          )}
         </span>
       )}
       {shown.toReversed().map((entry) => (

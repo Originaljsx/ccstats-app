@@ -2,6 +2,7 @@
  * Actions grouped on one line in the Actions tab. Keep in sync with
  * ActionSet.cs in the plugin.
  */
+import { t } from '../lang';
 import type { ActionSummary } from '../types';
 
 type ActionSet = { name: string; icon: number; parts: number[] };
@@ -68,9 +69,12 @@ const SETS: [name: string, icon: number, parts: number[]][] = [
   ['Star Prism', 9748, [39216, 39217]],
 ];
 
+const nameOf = (name: string) =>
+  name.endsWith(' Combo') ? t('{0} Combo', t(name.slice(0, -6))) : t(name);
+
 /** Status ids are negative. */
 export const actionSets: ActionSet[] = SETS.map(([name, icon, parts]) => ({
-  name,
+  name: nameOf(name),
   icon,
   parts,
 }));

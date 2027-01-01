@@ -1,3 +1,4 @@
+import { t } from '../lang';
 import type { ActionSummary, KeyCasts } from '../types';
 import type { ReactNode } from 'react';
 import { actionKey, actionSets, combineActions } from './actionSets';
@@ -35,9 +36,11 @@ const WASTED_NOTE =
   "The Warden's Paean: didn't remove or block anything.\n" +
   'Radiant Aegis: the barrier ran out before it was used up.';
 const ABSORBED_NOTE =
-  `Guard: ${PER_GUARD_NOTE}\n\n` +
-  'Radiant Aegis: average damage absorbed by the barrier, without the 25% ' +
-  'damage reduction.';
+  `${t('Guard')}: ${t(PER_GUARD_NOTE)}\n\n` +
+  t(
+    'Radiant Aegis: average damage absorbed by the barrier, without the 25% ' +
+      'damage reduction.',
+  );
 
 const NameWithIcon = ({
   icon,
@@ -87,14 +90,14 @@ const SummaryName = ({ row }: { row: ActionSummary }) => {
     return (
       <NameWithIcon
         icon={<img src={iconUrl(set.icon)} alt="" width={24} height={24} />}
-        name={set.name}
+        name={t(set.name)}
         tip={parts}
         color={CC.yellow}
       />
     );
   }
   if (row.isMedkit) {
-    return <NameWithIcon icon={<MedkitIcon />} name="Medicine Kits" />;
+    return <NameWithIcon icon={<MedkitIcon />} name={t('Medicine Kits')} />;
   }
   return row.isStatus ? (
     <StatusName id={row.id} />
@@ -183,7 +186,7 @@ const perGuard = (
 const Header = ({ text, tip }: { text: string; tip: string }) => (
   <th className="!text-right" style={{ width: 75 }}>
     <Hover tip={tip}>
-      <Lines text={text} />
+      <Lines text={t(text)} />
     </Hover>
   </th>
 );
@@ -221,9 +224,9 @@ const AbilityUses = (props: TabProps) => {
     <table className="im-table im-borders mt-3" style={{ width: '45%' }}>
       <thead>
         <tr>
-          <th>Ability</th>
+          <th>{t('Ability')}</th>
           <th className="!text-right" style={{ width: 50 }}>
-            Uses
+            {t('Uses')}
           </th>
           {uses.length > 0 && <Header text="Wasted" tip={WASTED_NOTE} />}
           {hasAbsorbed && (
@@ -330,7 +333,7 @@ const Actions = (props: TabProps) => {
           onChange={(chosen) => change({ source: chosen })}
           width="25%"
         />
-        <span>Source</span>
+        <span>{t('Source')}</span>
         <ImCheckbox
           checked={combine}
           onChange={(on) => change({ combine: on })}
@@ -352,7 +355,7 @@ const Actions = (props: TabProps) => {
                 defaultSort={{ id: 'casts', ascending: false }}
               />
             ) : (
-              <span className="im-disabled">No actions by actor.</span>
+              <span className="im-disabled">{t('No actions by actor.')}</span>
             )}
             <AbilityUses {...props} />
           </>

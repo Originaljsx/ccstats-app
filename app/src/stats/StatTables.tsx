@@ -1,4 +1,5 @@
 /** "Jobs" and "Players" of CC Stats. */
+import { t } from '../lang';
 import type { Match } from '../types';
 import { useMemo, useState, type ReactNode } from 'react';
 import {
@@ -50,7 +51,7 @@ const tallyColumns = (
     format?: (value: number) => string,
   ): Column => ({
     id: `${key}.${id}`,
-    header: `${label}\n${header}`,
+    header: `${t(label)}\n${t(header)}`,
     width: 65,
     optional: key !== 'all',
     sort: (row) => value(row[key]) || 0,
@@ -215,12 +216,12 @@ const logColumns = (
         const v = value(row);
         const covered =
           prefix === 'shieldLog'
-            ? `${row.logMatches} matches`
-            : `${row.deathLog.deaths} knockouts`;
+            ? t('Over {0} matches found in the log.', row.logMatches)
+            : t('Over {0} knockouts found in the log.', row.deathLog.deaths);
         return (
           Number.isFinite(v) && (
             <Hover
-              tip={`Over ${covered} found in the log.`}
+              tip={covered}
               style={{ color: colorScale(v, range, prefix === 'deathLog') }}
             >
               {format(v)}
@@ -238,7 +239,7 @@ const STAT_COLUMNS: Column[] = [
   ...BOARD.map(
     ([key, label]): Column => ({
       id: `total.${key}`,
-      header: `Total\n${label}`,
+      header: `${t('Total')}\n${t(label)}`,
       width: 80,
       optional: true,
       sort: (row) => row.total[key],
@@ -248,17 +249,17 @@ const STAT_COLUMNS: Column[] = [
   ),
   ...boardColumns(
     'perMatch',
-    (label) => `${label}\nPer Match`,
+    (label) => `${t(label)}\n${t('Per Match')}`,
     (key) => RANGES[key],
   ),
   ...boardColumns(
     'perMin',
-    (label) => `${label}\nPer Min`,
+    (label) => `${t(label)}\n${t('Per Min')}`,
     (key) => perMinute(RANGES[key]),
   ),
   ...boardColumns(
     'contrib',
-    (label) => `Median ${label}\nContrib.`,
+    (label) => t('Median {0}\nContrib.', t(label)),
     () => RANGES.contrib,
   ),
   derivedColumn('damagePerKA', 'Damage Dealt\nPer Kill/Assist'),
@@ -274,7 +275,7 @@ const STAT_COLUMNS: Column[] = [
 const totals = (label: string, matches: string) =>
   tallyColumns('all', label).map((column) =>
     column.id === 'all.matches'
-      ? { ...column, header: `Total\n${matches}` }
+      ? { ...column, header: `${t('Total')}\n${t(matches)}` }
       : column,
   );
 
@@ -287,7 +288,7 @@ const JOB_COLUMNS: ImColumn<JobRow>[] = [
     width: 85,
     fixed: true,
     sort: ({ job }) => job.name,
-    render: ({ job }) => job.name,
+    render: ({ job }) => t(job.name),
   },
   {
     id: 'role',
@@ -295,7 +296,7 @@ const JOB_COLUMNS: ImColumn<JobRow>[] = [
     align: 'left',
     width: 50,
     sort: ({ job }) => job.role,
-    render: ({ job }) => colored(jobColor(job.abbr), job.role),
+    render: ({ job }) => colored(jobColor(job.abbr), t(job.role)),
   },
   ...totals('Job', 'Instances'),
   ...STAT_COLUMNS,
@@ -342,7 +343,9 @@ const HELP = [
     'share of knockouts with at least 2,500 MP left.',
   LOG_NOTES.shields,
   LOG_NOTES.mitigation,
-].join('\n\n');
+]
+  .map((note) => t(note))
+  .join('\n\n');
 
 const SOURCES: [side: Side, label: string][] = [
   ['local', 'Local Player'],
@@ -370,7 +373,7 @@ const useStats = (
   );
   const sourceBoxes = (
     <>
-      <span>Stat source:</span>
+      <span>{t('Stat source')}:</span>
       {SOURCES.map(([side, label]) => (
         <ImCheckbox
           key={side}
@@ -394,9 +397,9 @@ const useStats = (
         checked={recuperate}
         onChange={setRecuperate}
         label="Recuperate in HP Restored"
-        help={`${LOG_NOTES.recuperate} Only matches with a log can have it taken off.`}
+        help={`${t(LOG_NOTES.recuperate)} ${t('Only matches with a log can have it taken off.')}`}
       />
-      {!logs && <span className="im-disabled">Reading the logs...</span>}
+      {!logs && <span className="im-disabled">{t('Reading the logs...')}</span>}
     </>
   );
   return { args: [matches, sources, source] as const, sourceBoxes, logBoxes };
@@ -457,7 +460,7 @@ export const Players = ({ matches, allMatches }: Props) => {
       <div className="flex flex-wrap items-center gap-3 mb-1">
         {sourceBoxes}
         <span className="inline-flex items-center gap-1.5">
-          Min. matches:
+          {t('Min. matches')}:
           <ImInput value={minMatches} onChange={setMinMatches} width={40} />
         </span>
         <ImInput

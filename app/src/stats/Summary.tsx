@@ -1,3 +1,4 @@
+import { t } from '../lang';
 import type { Match } from '../types';
 import { useMemo, type ReactNode } from 'react';
 import {
@@ -15,6 +16,7 @@ import {
   CC,
   colorScale,
   getJob,
+  jobName,
   jobColor,
   num,
   pct,
@@ -35,7 +37,7 @@ const Section = ({
   <>
     <Separator />
     <div className="flex gap-1.5">
-      <span style={{ color: CC.yellow }}>{title}:</span>
+      <span style={{ color: CC.yellow }}>{t(title)}:</span>
       {help && <HelpMarker text={help} />}
     </div>
     {children}
@@ -65,7 +67,7 @@ const Table = <T extends { name?: string | undefined }>({
                 className={i ? '!text-right' : ''}
                 style={{ minWidth: i ? 60 : 250 }}
               >
-                <Lines text={header} />
+                <Lines text={t(header)} />
               </th>
             ))}
           </tr>
@@ -102,11 +104,13 @@ const WIN_RATE: Column<Tally> = [
 type NamedTally = Tally & { name: string };
 
 const JOB_COLUMNS: Column<NamedTally>[] = [
-  ['Name', ({ name }) => getJob(name)?.name ?? name],
+  ['Name', ({ name }) => jobName(name)],
   [
     'Role',
     ({ name }) => (
-      <span style={{ color: jobColor(name) }}>{getJob(name)?.role}</span>
+      <span style={{ color: jobColor(name) }}>
+        {t(getJob(name)?.role ?? '')}
+      </span>
     ),
   ],
   ...matchesAndWins,
@@ -178,11 +182,11 @@ const Performance = ({ stats }: { stats: StatBlock }) => {
       }
     >
       <div>
-        KDA:{' '}
+        {t('KDA')}:{' '}
         <span style={{ color: colorScale(kda, RANGES.kda) }}>
           {num(kda, 2)}
         </span>{' '}
-        Kill Participation Rate:{' '}
+        {t('Kill Participation Rate')}:{' '}
         <span
           style={{
             color: colorScale(killParticipation, RANGES.killParticipation),
@@ -196,7 +200,7 @@ const Performance = ({ stats }: { stats: StatBlock }) => {
           <tr>
             {SCORES.map(([key, header]) => (
               <th key={key} className="!text-right" style={{ minWidth: 76 }}>
-                <Lines text={header} />
+                <Lines text={t(header)} />
               </th>
             ))}
           </tr>
@@ -218,7 +222,9 @@ const Performance = ({ stats }: { stats: StatBlock }) => {
 const Summary = ({ matches }: { matches: Match[] }) => {
   const s = useMemo(() => computeSummary(matches), [matches]);
   if (s.all.matches === 0) {
-    return <span className="im-disabled">No matches for given filters.</span>;
+    return (
+      <span className="im-disabled">{t('No matches for given filters.')}</span>
+    );
   }
   const totals: [label: string, value: ReactNode, extra?: string][] = [
     ['Matches', s.all.matches],
@@ -234,7 +240,7 @@ const Summary = ({ matches }: { matches: Match[] }) => {
           {totals.map(([label, value, extra]) => (
             <tr key={label}>
               <td className="im-num pr-2.5" style={{ width: 170 }}>
-                {label}:
+                {t(label)}:
               </td>
               <td className="im-num" style={{ width: 45 }}>
                 {value}

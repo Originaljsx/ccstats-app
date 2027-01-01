@@ -4,6 +4,7 @@
  */
 import type { Arena } from './data';
 import type { Point } from './teams';
+import { isPlayer } from './tracker';
 import type { Replay } from './types';
 
 const HALF = 120;
@@ -102,13 +103,60 @@ export const crystalPercent = (arena: Arena, p: Point) => {
 
 export type ProgressPoint = { t: number; p: number };
 
+const crystalOf = (replay: Replay) =>
+  replay.actors.find((a) => a.kind === 'crystal')?.pos ?? [];
+
+/** Needs OverlayPlugin. Without it the crystal stays where it was first seen. */
+export const isCrystalTracked = (replay: Replay) =>
+  crystalOf(replay).length > 5;
+
 /** Every time the crystal moved. Times are epoch ms. */
 export const crystalProgress = (arena: Arena, replay: Replay) => {
   const points: ProgressPoint[] = [];
-  const pos = replay.actors.find((a) => a.kind === 'crystal')?.pos ?? [];
+  const pos = crystalOf(replay);
   for (let i = 0; i + 4 < pos.length; i += 5) {
     const [t = 0, x = 0, y = 0] = pos.slice(i, i + 3);
     points.push({ t: replay.t0 + t, p: crystalPercent(arena, { x, y }) });
   }
   return points;
+};
+
+/** Center to center, in yalms. Closest to the results screens. */
+const REACH = 5;
+const UNCHAINED_MS = 20_000;
+const STEP_MS = 250;
+
+/** Goes through rows of `size` numbers that start with their time. */
+const rowReader = (flat: number[], size: number) => {
+  let i = 0;
+  return (t: number, column: number) => {
+    while ((flat[i + size] ?? Infinity) <= t) i += size;
+    return flat[i + column] ?? 0;
+  };
+};
+
+/**
+ * Seconds each player was on the crystal, by player ID. Usually within a few seconds of the results screen.
+ */
+export const timeOnCrystal = (replay: Replay) => {
+  const { start = 0, end = replay.length } = replay;
+  const crystal = rowReader(crystalOf(replay), 5);
+  const readers = replay.actors
+    .filter(({ id }) => isPlayer(id))
+    .map(({ id, pos, vit }) => ({
+      id,
+      place: rowReader(pos, 5),
+      state: rowReader(vit, 4),
+    }));
+  const steps = new Map(readers.map(({ id }) => [id, 0]));
+  for (let t = start + UNCHAINED_MS; t < end; t += STEP_MS) {
+    const [x, y] = [crystal(t, 1), crystal(t, 2)];
+    for (const { id, place, state } of readers) {
+      const isNear = Math.hypot(place(t, 1) - x, place(t, 2) - y) < REACH;
+      if (isNear && state(t, 1) > 0) steps.set(id, (steps.get(id) ?? 0) + 1);
+    }
+  }
+  return new Map(
+    [...steps].map(([id, n]) => [id, Math.round((n * STEP_MS) / 1000)]),
+  );
 };

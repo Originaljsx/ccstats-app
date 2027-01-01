@@ -1,3 +1,4 @@
+import { t } from '../lang';
 import { useState, type ReactNode } from 'react';
 import {
   DURATIONS,
@@ -8,14 +9,12 @@ import {
   type CCFilters,
 } from './compute';
 import { HelpMarker, Hover, ImCheckbox, ImCombo, ImInput } from './imgui';
-import { ARENA_NAMES, arenaName, getJob, JOBS, ROLES } from './match';
+import { ARENA_NAMES, arenaName, jobName, JOBS, ROLES } from './match';
 
 const ABBRS = JOBS.map((job) => job.abbr);
 const LOCAL_JOBS = ['All Jobs', ...ROLES, ...ABBRS];
 const OTHER_JOBS = ['Any Job', ...ABBRS];
 const ARENAS = ['All', ...Object.keys(ARENA_NAMES)];
-
-const jobLabel = (option: string) => getJob(option)?.name ?? option;
 
 const Filters = ({
   filters,
@@ -90,7 +89,7 @@ const Filters = ({
         <ImCombo
           value={filters.localJob}
           options={LOCAL_JOBS}
-          label={jobLabel}
+          label={jobName}
           onChange={(localJob) => change({ localJob })}
           width={200}
         />
@@ -116,7 +115,7 @@ const Filters = ({
           <ImCombo
             value={filters.otherJob}
             options={OTHER_JOBS}
-            label={jobLabel}
+            label={jobName}
             onChange={(otherJob) => change({ otherJob })}
             width={140}
           />
@@ -192,7 +191,7 @@ const Filters = ({
                         <HelpMarker text={help} />
                       </span>
                     )}
-                    {name}:
+                    {t(name)}:
                   </td>
                   <td>
                     <div className="flex flex-wrap gap-x-3 gap-y-1">

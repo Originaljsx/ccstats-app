@@ -2,6 +2,7 @@
  * Match gauge, same layout as in game. The frame and clock are cut from the
  * game's texture on XIVAPI, and left out if that fails.
  */
+import { t as tr } from '../lang';
 import type { Match, ProgressPoint, MatchTimeline } from '../types';
 import type { CSSProperties } from 'react';
 import { iconUrl } from '../stats/gameData';
@@ -74,7 +75,7 @@ const TeamBand = ({
       background: `linear-gradient(${isLeft ? 90 : 270}deg, ${color}00, ${color}cc 22%, ${color}66)`,
     }}
   >
-    <span>{name.toUpperCase()}</span>
+    <span>{tr(name).toUpperCase()}</span>
     <span>{progress}</span>
   </div>
 );
@@ -181,7 +182,9 @@ const CrystalGauge = ({ model, match, timeline, time, showTimer }: Props) => {
       progress,
       text: timeline ? `${progress.toFixed(1)}%` : '',
       checkpoint:
-        progress >= 50 && mid < 100 ? `checkpoint ${Math.round(mid)}%` : '',
+        progress >= 50 && mid < 100
+          ? tr('checkpoint {0}%', Math.round(mid))
+          : '',
     };
   });
   const [own, enemy] = teams;
@@ -225,7 +228,7 @@ const CrystalGauge = ({ model, match, timeline, time, showTimer }: Props) => {
             isOvertime ? 'text-[13px] text-[#ffb347]' : 'text-[17px]'
           }`}
         >
-          {isOvertime ? 'OVERTIME' : clock}
+          {isOvertime ? tr('OVERTIME') : clock}
         </span>
       </div>
 

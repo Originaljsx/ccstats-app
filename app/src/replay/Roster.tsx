@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { t as tr } from '../lang';
 import { iconUrl } from '../stats/gameData';
 import { Hover, JobIcon } from '../stats/imgui';
 import { CC, withAlpha } from '../stats/match';
@@ -61,7 +61,7 @@ const Icon = ({
   icon: number;
   left: number;
   state: string;
-  tip: ReactNode;
+  tip: string;
   isDim?: boolean;
 }) => (
   <Hover
@@ -69,9 +69,9 @@ const Icon = ({
     tip={
       <div className="max-w-[260px]">
         <div>
-          {name} <span style={{ color: CC.grey }}>{state}</span>
+          {tr(name)} <span style={{ color: CC.grey }}>{tr(state)}</span>
         </div>
-        {tip}
+        {tr(tip)}
       </div>
     }
   >
@@ -97,7 +97,7 @@ const Icon = ({
 const cooldownText = (life: ActorState['life'], left: number) => {
   if (life === 'left') return 'left the match';
   if (life === 'dead') return 'knocked out';
-  return left ? `${left}s left` : 'ready';
+  return left ? tr('{0}s left', left) : 'ready';
 };
 
 const CooldownIcon = ({
@@ -114,11 +114,11 @@ const CooldownIcon = ({
   const shown = life === 'alive' ? left : 0;
   return (
     <Icon
-      name={`${skill} cooldown`}
+      name={tr('{0} cooldown', tr(skill))}
       icon={icon}
       left={shown}
       state={cooldownText(life, shown)}
-      tip={`${skill} can be used every 30s. A knockout resets it.`}
+      tip={tr('{0} can be used every 30s. A knockout resets it.', tr(skill))}
       isDim={life !== 'alive' || shown > 0}
     />
   );
@@ -126,8 +126,8 @@ const CooldownIcon = ({
 
 const HP_TEXT = {
   alive: ({ hp }: ActorState) => shortNumber(hp),
-  dead: () => <span style={{ color: DAMAGE }}>KO</span>,
-  left: () => 'Left',
+  dead: () => <span style={{ color: DAMAGE }}>{tr('KO')}</span>,
+  left: () => tr('Left'),
 };
 
 const Player = ({
@@ -176,7 +176,11 @@ const Player = ({
           {icons.length > 0 && (
             <span className="flex h-[15px] gap-px">
               {icons.map((icon) => (
-                <Icon key={icon.name} {...icon} state={`${icon.left}s left`} />
+                <Icon
+                  key={icon.name}
+                  {...icon}
+                  state={tr('{0}s left', icon.left)}
+                />
               ))}
             </span>
           )}

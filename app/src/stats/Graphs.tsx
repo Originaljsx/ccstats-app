@@ -1,3 +1,4 @@
+import { t } from '../lang';
 import type { ProgressPoint, TeamName } from '../types';
 import { useState, type ReactNode } from 'react';
 import Chart from './Chart';
@@ -64,7 +65,7 @@ const Graphs = ({
     const main = kind === 'Progress';
     const from = main ? timeline.teamProgress : timeline.teamMidProgress;
     return {
-      label: `${team} ${kind}`,
+      label: `${t(team)} ${t(kind)}`,
       color: teamColor(match.localTeam, team),
       width: main ? 3 : 2,
       opacity: main ? 1 : 0.4,
@@ -74,7 +75,7 @@ const Graphs = ({
 
   const series: Series[] = [
     {
-      label: 'Overtime',
+      label: t('Overtime'),
       color: CC.orange,
       width: 1,
       opacity: 1,
@@ -84,7 +85,7 @@ const Graphs = ({
       ],
     },
     {
-      label: 'Crystal Position',
+      label: t('Crystal Position'),
       color: CC.white,
       width: 1,
       opacity: 1,
@@ -180,7 +181,7 @@ const Graphs = ({
               at,
               label: String(at),
             }))}
-            xLabel="Match Time"
+            xLabel={t('Match Time')}
             verticalLines
             drawing={({ x, y }) =>
               series

@@ -1,3 +1,4 @@
+import { t } from '../lang';
 import type { MatchStats, Kill, Match, MatchPlayer, TeamName } from '../types';
 import { useMemo, type ReactNode } from 'react';
 import {
@@ -130,12 +131,18 @@ const damageTip: Tip = ({ player, values }, log) => {
   if (!amplified && !values.blocked) return null;
   return (
     <>
-      <div>Own damage: {num(player?.damageDealt ?? 0)}</div>
+      <div>
+        {t('Own damage')}: {num(player?.damageDealt ?? 0)}
+      </div>
       {values.blocked > 0 && (
-        <div>Absorbed by enemy shields: {num(values.blocked)}</div>
+        <div>
+          {t('Absorbed by enemy shields')}: {num(values.blocked)}
+        </div>
       )}
       {amplified > 0 && (
-        <div>Added to other players&apos; damage: {num(amplified)}</div>
+        <div>
+          {t("Added to other players' damage")}: {num(amplified)}
+        </div>
       )}
       <div className="pl-3">{breakdown(amplifiedBy)}</div>
     </>
@@ -148,7 +155,7 @@ const healedTip: Tip = ({ player }, { healedBy, healedKnown }) => {
   return (
     <>
       {breakdown(healedBy)}
-      {other >= 1 && <div>Other: {num(other)}</div>}
+      {other >= 1 && <div>{`${t('Other')}: ${num(other)}`}</div>}
     </>
   );
 };
@@ -157,17 +164,22 @@ const shieldsTip =
   (what: string): Tip =>
   (_, { shieldsBy }) => (
     <>
-      <div>{what}</div>
+      <div>{t(what)}</div>
       {Object.entries(shieldsBy)
         .filter(([, [given]]) => given > 0)
         .sort(([, a], [, b]) => b[1] - a[1])
         .map(([name, [given, effective, casts]]) => (
           <div key={name}>
-            {name}: {num(effective)} absorbed of {num(given)} given
+            {name}: {t('{0} absorbed of {1} given', num(effective), num(given))}
             {casts > 0 &&
-              ` (${casts} cast${casts === 1 ? '' : 's'}, ${num(
-                effective / casts,
-              )} of ${num(given / casts)} each)`}
+              ` ${t(
+                casts === 1
+                  ? '({0} cast, {1} of {2} each)'
+                  : '({0} casts, {1} of {2} each)',
+                casts,
+                num(effective / casts),
+                num(given / casts),
+              )}`}
           </div>
         ))}
     </>
@@ -180,19 +192,19 @@ const amountsTip =
   ): Tip =>
   (_, log) => (
     <>
-      <div>{what}</div>
+      <div>{t(what)}</div>
       {breakdown(log[key])}
     </>
   );
 
 const effectiveTip: Tip = (_, { healedBy, healedEffectiveBy }) => (
   <>
-    <div>HP this player restored, without the overheal.</div>
+    <div>{t('HP this player restored, without the overheal.')}</div>
     {Object.keys(healedBy)
       .sort((a, b) => (healedEffectiveBy[b] ?? 0) - (healedEffectiveBy[a] ?? 0))
       .map((name) => (
         <div key={name}>
-          {name}: {num(healedEffectiveBy[name] ?? 0)} of {num(healedBy[name])}
+          {name}: {num(healedEffectiveBy[name] ?? 0)} / {num(healedBy[name])}
         </div>
       ))}
   </>
@@ -292,7 +304,7 @@ const columnsOf = (
       fixed: true,
       stretch: true,
       sort: (row) => row.player?.name ?? row.team,
-      render: (row) => text(row, row.player?.name ?? row.team),
+      render: (row) => text(row, row.player?.name ?? t(row.team)),
     },
     {
       id: 'world',
@@ -387,7 +399,11 @@ const columnsOf = (
         return (
           mpDeaths > 0 && (
             <Hover
-              tip={`${recuperate} of ${mpDeaths} knockouts with enough MP left for a Recuperate.`}
+              tip={t(
+                '{0} of {1} knockouts with enough MP left for a Recuperate.',
+                recuperate,
+                mpDeaths,
+              )}
             >
               {text(row, num(averageMp))}
             </Hover>
@@ -481,7 +497,7 @@ const Scoreboard = ({
               checked={recuperate}
               onChange={setRecuperate}
               label="Recuperate in HP Restored"
-              help={`${LOG_NOTES.recuperate}\n\nHover HP Restored for a breakdown.`}
+              help={`${t(LOG_NOTES.recuperate)}\n\n${t('Hover HP Restored for a breakdown.')}`}
             />
           </>
         )}
@@ -493,7 +509,7 @@ const Scoreboard = ({
               onChange={(on) => change({ teams: { ...teams, [team]: on } })}
               label={
                 <span style={{ color: teamColor(match.localTeam, team) }}>
-                  {team}
+                  {t(team)}
                 </span>
               }
             />

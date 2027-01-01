@@ -2,6 +2,7 @@
  * The arena's events, from the plugin's replay. All times are ms since t0 and
  * all distances are in yalms.
  */
+import { t as tr } from '../lang';
 import type { ArenaEventInfo, ArenaMarkerInfo } from '../types';
 import type { Actor } from './model';
 import { pathAt, positionAt, rowAt } from './track';
@@ -225,14 +226,14 @@ export const arenaTimerAt = ({ heatWaves, turbulences }: Arena, t: number) => {
     return {
       name: 'Turbulence',
       icon: 214981,
-      text: `Launch ${launch}s`,
+      text: tr('Launch {0}s', launch),
       tip: 'Turbulence: everyone is launched into the air. Be on a feather for Blackfeather Boost and no fall damage.',
     };
   if (tornadoes)
     return {
       name: 'Turbulence',
       icon: 214981,
-      text: `Tornadoes ${tornadoes}s`,
+      text: tr('Tornadoes {0}s', tornadoes),
       tip: 'Turbulence: the tornadoes hit for 15,000.',
     };
   return undefined;

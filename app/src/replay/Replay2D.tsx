@@ -1,3 +1,4 @@
+import { t as tr } from '../lang';
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import * as THREE from 'three';
 import { ImButton, Tooltip } from '../stats/imgui';
@@ -274,7 +275,7 @@ const drawPlayer = (
   ctx.textBaseline = 'middle';
   ctx.font = font(6, '600');
   ctx.globalAlpha = 1;
-  if (life === 'left') drawText(ctx, 'Left', x, y, '#ffffff', 2);
+  if (life === 'left') drawText(ctx, tr('Left'), x, y, '#ffffff', 2);
   if (life === 'dead') {
     const arm = radius * 0.6;
     line(ctx, { x: x - arm, y: y - arm }, { x: x + arm, y: y + arm });
@@ -602,10 +603,10 @@ const Replay2D = (props: ViewProps) => {
         onMouseMove={showHint}
         onMouseLeave={() => setHint(undefined)}
       />
-      {hint && <Tooltip {...hint}>{hint.text}</Tooltip>}
+      {hint && <Tooltip {...hint}>{tr(hint.text)}</Tooltip>}
       <div className="absolute right-1.5 top-1.5">
         <ImButton tip="Back to the starting view" onClick={resetView}>
-          Reset view
+          {tr('Reset view')}
         </ImButton>
       </div>
     </div>

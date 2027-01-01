@@ -1,6 +1,7 @@
 /** Dalamud's ImGui widgets, for the CC Stats screens. */
 import './imgui.css';
 import {
+  Fragment,
   useEffect,
   useMemo,
   useRef,
@@ -41,6 +42,29 @@ export const Tooltip = ({
     </div>,
     document.body,
   );
+
+/** Text with elements in place of `{0}`, `{1}`... */
+export const Phrase = ({
+  text,
+  parts,
+}: {
+  text: string;
+  parts: ReactNode[];
+}) => (
+  <span className="inline-flex flex-wrap items-center gap-1">
+    {t(text, ...parts.map((_, i) => `{${i}}`))
+      .split(/(\{\d\})/)
+      .filter((piece) => piece.trim())
+      .map((piece) => {
+        const index = /^\{(\d)\}$/.exec(piece)?.[1];
+        return index ? (
+          <Fragment key={piece}>{parts[Number(index)]}</Fragment>
+        ) : (
+          <span key={piece}>{piece.trim()}</span>
+        );
+      })}
+  </span>
+);
 
 export const Hover = ({
   tip,

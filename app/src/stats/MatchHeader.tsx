@@ -1,3 +1,4 @@
+import { t } from '../lang';
 import type { Match, MatchPlayer } from '../types';
 import type { ReactNode } from 'react';
 import { Hover, JobIcon } from './imgui';
@@ -79,16 +80,16 @@ const MatchHeader = ({
         <span>{arenaName(match.arena)}</span>
         <span className="inline-flex justify-center gap-1">{children}</span>
         <span className="text-right">{localDateTimeLong(match.dutyStart)}</span>
-        <span>{matchType}</span>
+        <span>{t(matchType)}</span>
         <span className="text-center" style={{ color: resultColor(match) }}>
-          {result === 'OTHER' ? 'UNKNOWN' : result}
+          {t(result === 'OTHER' ? 'UNKNOWN' : result)}
         </span>
         <span className="text-right">{timeSpan(matchDuration(match))}</span>
       </div>
       <div className="grid grid-cols-2 gap-x-1 mt-1">
         {TEAMS.map((team) => (
           <div key={team} className="min-w-0">
-            <div className="text-center">{team}</div>
+            <div className="text-center">{t(team)}</div>
             <div className="text-center mb-1">
               {(match.teams[team]?.progress ?? 0).toFixed(1)}%
             </div>
@@ -105,7 +106,7 @@ const MatchHeader = ({
       </div>
       {match.estimated && (
         <div className="im-disabled text-center mt-2">
-          Scores are added up from the log and can be a few percent off.
+          {t('Scores are added up from the log and can be a few percent off.')}
         </div>
       )}
       <div className={compact ? 'my-2' : 'my-4'}>

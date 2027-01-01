@@ -30,6 +30,11 @@ const KEY_CASTS = {
   sprint: 29057,
 };
 
+/** These belong to the limit break before them. */
+const FOLLOW_UPS = new Set([29267, 29469, 29499]);
+/** Its healing also lists the warrior as a target. */
+const PRIMAL_SCREAM = 29083;
+
 type Used = Extract<ReplayEvent, { k: 'a' }>;
 
 /** The last [t, ...] group at or before `t`. */
@@ -107,7 +112,10 @@ export const buildTimeline = (log: LogMatch): MatchTimeline | undefined => {
   const targetsOf = (hit: Used) => hit.g.map(([target = -1]) => target);
 
   const limitBreaks = used
-    .filter((e) => e.u && LIMIT_BREAKS.has(e.id) && playerAt(e.s))
+    .filter(
+      (e) =>
+        e.u && LIMIT_BREAKS.has(e.id) && !FOLLOW_UPS.has(e.id) && playerAt(e.s),
+    )
     .map((cast): LimitBreakUse => {
       const hitOf = (id: number | undefined) =>
         used.find(
@@ -122,7 +130,9 @@ export const buildTimeline = (log: LogMatch): MatchTimeline | undefined => {
       const second = hit && hitOf(SECOND_HIT[cast.id]);
       const castOn = targetsOf(cast);
       const hitOn = [hit, second].flatMap((e) => (e ? targetsOf(e) : []));
-      const targets = [...new Set([...castOn, ...hitOn])];
+      const targets = [...new Set([...castOn, ...hitOn])].filter(
+        (i) => cast.id !== PRIMAL_SCREAM || i !== cast.s,
+      );
       const actor = playerAt(cast.s);
       return {
         actionId: cast.id,

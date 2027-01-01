@@ -1,3 +1,4 @@
+import { t } from '../lang';
 import {
   KeyActionKind,
   type ArenaEventInfo,
@@ -21,6 +22,7 @@ import {
 } from './describe';
 import {
   HelpMarker,
+  Phrase,
   ImButton,
   ImCheckbox,
   ImCombo,
@@ -54,7 +56,7 @@ type Event = {
 } & (
   | {
       kind: 'map';
-      /** Before the text. */
+      /** `{0}` in the text. */
       team?: TeamName;
       text: string;
       isEnd?: boolean;
@@ -81,7 +83,7 @@ export const limitBreakTime = (lb: LimitBreakUse, onImpact: boolean) =>
 const endEvent = ({ winner }: Match) =>
   winner === 'Unknown'
     ? { text: 'The match has ended...' }
-    : { team: winner, text: 'is victorious!' };
+    : { team: winner, text: '{0} is victorious!' };
 
 const mapEvents = (match: Match, timeline: MatchTimeline): Event[] => {
   const { matchStart, matchEnd, arena } = match;
@@ -104,7 +106,7 @@ const mapEvents = (match: Match, timeline: MatchTimeline): Event[] => {
   for (const team of TEAMS) {
     const breach = timeline.teamMidProgress[team]?.find(({ p }) => p >= 100);
     if (!breach) continue;
-    const text = 'has breached the checkpoint.';
+    const text = '{0} has breached the checkpoint.';
     events.push({ kind: 'map', t: breach.t, team, text });
   }
   return events;
@@ -189,10 +191,10 @@ const searchTexts = (e: Event, on: View['events']): string[] => {
     case 'kit':
       return [
         `${e.pickup.player} ${e.pickup.playerWorld ?? ''}`,
-        'Medicine Kit',
+        t('Medicine Kit'),
       ];
     case 'arena':
-      return [arenaEventLabel(e.event.kind), ...e.event.players];
+      return [t(arenaEventLabel(e.event.kind)), ...e.event.players];
   }
 };
 
@@ -304,7 +306,7 @@ const Controls = ({ timeline, log, view, change }: TabProps) => {
           setMenu({ x: left, y: bottom + 2 });
         }}
       >
-        Filters
+        {t('Filters')}
       </ImButton>
       <ImInput
         value={view.search}
@@ -319,7 +321,7 @@ const Controls = ({ timeline, log, view, change }: TabProps) => {
         onChange={(timing) => change({ onImpact: timing === 'On Impact' })}
         width={120}
       />
-      <span>Action timing</span>
+      <span>{t('Action timing')}</span>
       <HelpMarker text="Affects the ordering of action events and which character snapshots are shown on hover." />
       <ImCheckbox
         checked={resources}
@@ -333,8 +335,8 @@ const Controls = ({ timeline, log, view, change }: TabProps) => {
         }
       />
       <span className="im-disabled ml-auto">
-        {log === undefined && 'Reading the log...'}
-        {log === null && 'No log for this match'}
+        {log === undefined && t('Reading the log...')}
+        {log === null && t('No log for this match')}
       </span>
       {menu && (
         <ImPopup at={menu} onClose={() => setMenu(undefined)}>
@@ -391,14 +393,19 @@ const Timeline = ({
     switch (e.kind) {
       case 'map':
         return (
-          <>
-            {e.team && (
-              <span style={{ color: teamColor(match.localTeam, e.team) }}>
-                Team {e.team}{' '}
-              </span>
-            )}
-            {e.text}
-          </>
+          <Phrase
+            text={e.text}
+            parts={[
+              e.team && (
+                <span
+                  key="team"
+                  style={{ color: teamColor(match.localTeam, e.team) }}
+                >
+                  {t('Team {0}', t(e.team))}
+                </span>
+              ),
+            ]}
+          />
         );
       case 'ko':
         return (
@@ -434,7 +441,7 @@ const Timeline = ({
         <tr key={i} style={{ height: 26 }}>
           <td
             className={`im-num ${log ? 'cursor-pointer' : ''}`}
-            title={log ? 'Show this moment in the replay' : undefined}
+            title={log ? t('Show this moment in the replay') : undefined}
             onClick={(click) => {
               if (!log) return;
               click.stopPropagation();
@@ -466,7 +473,7 @@ const Timeline = ({
       <div className="im-child flex-1">
         {joinedLate && (
           <div style={{ color: CC.red }}>
-            Timeline incomplete due to duty joined in progress.
+            {t('Timeline incomplete due to duty joined in progress.')}
           </div>
         )}
         <table className="im-table w-full">

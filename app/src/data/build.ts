@@ -8,6 +8,8 @@ import {
   STATUSES,
   WORLDS,
   crystalProgress,
+  isCrystalTracked,
+  timeOnCrystal,
   DUTIES,
   type LogMatch,
   type PlayerStats,
@@ -95,6 +97,7 @@ const SUMS = [
   'damageDealt',
   'damageTaken',
   'hpRestored',
+  'timeOnCrystal',
 ] as const;
 
 const teamOf = (all: MatchPlayer[], team: TeamName, progress: number) => {
@@ -102,7 +105,11 @@ const teamOf = (all: MatchPlayer[], team: TeamName, progress: number) => {
   const sums = Object.fromEntries(
     SUMS.map((key) => [key, players.reduce((n, p) => n + (p[key] ?? 0), 0)]),
   );
-  return { progress, players, ...sums };
+  return {
+    progress,
+    players,
+    ...sums,
+  };
 };
 
 /** Close to what the results screen says, but not the same. */
@@ -114,22 +121,26 @@ const fromLog = ({
   start,
   end,
 }: LogMatch): Partial<Match> & Pick<Match, 'teams' | 'winner'> => {
-  const points = replay
+  const isTracked = replay !== null && isCrystalTracked(replay);
+  const points = isTracked
     ? crystalProgress(arena, replay).filter(({ t }) => t <= end)
     : [];
   const furthest = (sign: 1 | -1) =>
     points.reduce((best, { p }) => Math.max(best, p * sign), 0);
   const [astra, umbra] = [furthest(1), furthest(-1)];
-  const players = all.map(
-    ({ id, name, worldId, job, team }): MatchPlayer => ({
+  const times = isTracked ? timeOnCrystal(replay) : undefined;
+  const players = all.map(({ id, name, worldId, job, team }): MatchPlayer => {
+    const time = times?.get(id);
+    return {
       name,
       world: WORLDS[worldId] ?? '',
       job: jobOf(job),
       jobId: job,
       team,
       ...stats[id]?.scores,
-    }),
-  );
+      ...(time !== undefined && { timeOnCrystal: time }),
+    };
+  });
   const leader = astra > umbra ? 'Astra' : 'Umbra';
   return {
     estimated: true,

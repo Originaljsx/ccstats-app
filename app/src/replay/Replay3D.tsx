@@ -1,3 +1,4 @@
+import { t as tr } from '../lang';
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -369,7 +370,7 @@ const newItemPainter = (
       case 'kit': {
         const { left, taker } = item;
         const at = ground(item, 1);
-        const up = gameIcon(ELIXIR_ICON) ? '' : 'Kit';
+        const up = gameIcon(ELIXIR_ICON) ? '' : tr('Kit');
         labels.show(at, left ? String(left) : up, {
           icon: ELIXIR_ICON,
           isDim: left > 0,
@@ -475,8 +476,8 @@ const drawLabel = (
 
   ctx.textAlign = 'center';
   ctx.font = font(life === 'left' ? 11 : 18);
-  if (life === 'left') drawText(ctx, 'Left', LABEL_W / 2, 94, '#ffffff', 4);
-  if (life === 'dead') drawText(ctx, 'KO', LABEL_W / 2, 94, DAMAGE, 4);
+  if (life === 'left') drawText(ctx, tr('Left'), LABEL_W / 2, 94, '#ffffff', 4);
+  if (life === 'dead') drawText(ctx, tr('KO'), LABEL_W / 2, 94, DAMAGE, 4);
   ctx.globalAlpha = 1;
   const gauge = gaugeOf(actor, state, t);
   const top = drawBars(ctx, state, actor.barColor, gauge, BARS);
@@ -828,19 +829,19 @@ const Replay3D = (props: ViewProps & { hideRoof: boolean }) => {
 
   return (
     <div ref={wrap} className="relative size-full">
-      {hint && <Tooltip {...hint}>{hint.text}</Tooltip>}
+      {hint && <Tooltip {...hint}>{tr(hint.text)}</Tooltip>}
       <div className="absolute right-1.5 top-1.5 flex gap-1">
         <ImButton
           tip="Look straight down"
           onClick={() => view.current?.reset(Math.PI / 2)}
         >
-          Top
+          {tr('Top')}
         </ImButton>
         <ImButton
           tip="Back to the default angle"
           onClick={() => view.current?.reset(TILT)}
         >
-          Reset view
+          {tr('Reset view')}
         </ImButton>
       </div>
     </div>

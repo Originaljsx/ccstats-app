@@ -1,4 +1,5 @@
 /** What's on the ground at a moment, for both views. Distances are yalms. */
+import { t as tr } from '../lang';
 import {
   BOMB,
   FEATHER_MS,
@@ -348,7 +349,7 @@ const castAt = (cast: ArenaCast, t: number): Item[] => {
     x,
     y,
     by: by.toLowerCase(),
-    text: `${name} ${((end - t) / 1000).toFixed(1)}s`,
+    text: `${tr(name)} ${((end - t) / 1000).toFixed(1)}s`,
     progress: (t - start) / Math.max(1, end - start),
     isSecond: name === 'Devour',
   });
@@ -373,8 +374,8 @@ const kitsAt = (model: ReplayModel, t: number): Item[] =>
           ? { text: cooldown.by, color: taker?.textColor ?? '#ffffff' }
           : undefined,
       tip: [
-        'Medicine kit',
-        ...(visits.length ? visits : ['Nobody took this one.']),
+        tr('Medicine kit'),
+        ...(visits.length ? visits : [tr('Nobody took this one.')]),
       ].join('\n'),
     };
   });
@@ -405,7 +406,7 @@ const actionsAt = (
         color: c.by.color,
         fill: 0.28,
         edge: 1,
-        label: `${c.name} ${Math.ceil((c.end - t) / 1000)}s`,
+        label: `${tr(c.name)} ${Math.ceil((c.end - t) / 1000)}s`,
         tip: c.tip,
         ...(c.isFilled && { filledBy: c.model }),
         isThick: c.name === 'Mesotes',
@@ -430,7 +431,7 @@ const actionsAt = (
         color: use.by.color,
         fill: 0.28,
         edge: 1,
-        label: use.name,
+        label: tr(use.name),
         tip: range.tip,
         filledBy: use.model,
       },

@@ -1,4 +1,5 @@
 /** "Replay" tab of the match details. */
+import { t as tr } from '../lang';
 import { Pause, Play, SkipBack } from 'lucide-react';
 import type { Replay, Match, MatchTimeline } from '../types';
 import {
@@ -201,9 +202,10 @@ const SelectedPlayer = ({ actor, t }: { actor: Actor; t: number }) => {
   return (
     <div className="leading-4">
       <span style={{ color: CC.yellow }}>{actor.name}</span> · MP {state.mp}
-      {gauge !== undefined && ` · Limit gauge ${Math.round(gauge * 100)}%`}
+      {gauge !== undefined &&
+        ` · ${tr('Limit gauge')} ${Math.round(gauge * 100)}%`}
       <div style={{ color: CC.grey }}>
-        {statuses.join(', ') || 'No statuses'}
+        {statuses.join(', ') || tr('No statuses')}
       </div>
     </div>
   );
@@ -255,7 +257,7 @@ const Scrubber = ({
         return (
           <div
             key={`${death.s} ${death.t}`}
-            title={`${matchClock(model, death.t)} ${actor?.name} knocked out`}
+            title={`${matchClock(model, death.t)} ${actor?.name} ${tr('knocked out')}`}
             className={`absolute -ml-px w-0.5 ${isSelected ? 'inset-y-0' : 'inset-y-[5px]'}`}
             style={{
               left: at(death.t),
@@ -428,7 +430,7 @@ const Player = ({
               className="pointer-events-none absolute bottom-1.5 left-2"
               style={{ color: CC.grey }}
             >
-              Loading the arena…
+              {tr('Loading the arena...')}
             </div>
           )}
         </div>
@@ -465,9 +467,11 @@ const Player = ({
 
 const ReplayTab = (props: Props) => {
   const replay = useReplay(props.match);
-  if (replay === undefined) return <div>Reading the log…</div>;
+  if (replay === undefined) return <div>{tr('Reading the log...')}</div>;
   if (replay === null)
-    return <div style={{ color: CC.grey }}>No replay for this match.</div>;
+    return (
+      <div style={{ color: CC.grey }}>{tr('No replay for this match.')}</div>
+    );
   return <Player {...props} replay={replay} />;
 };
 

@@ -1,4 +1,5 @@
 /** Colors and formats from the PvpStats plugin. */
+import { lang, t } from '../lang';
 import type { Match, MatchPlayer, Rank, TeamName } from '../types';
 
 export const CC = {
@@ -69,6 +70,10 @@ const jobIndex = new Map(JOBS.map((j, i) => [j.abbr, i]));
 
 export const jobOrder = (abbr = '') => jobIndex.get(abbr.toUpperCase()) ?? 99;
 export const getJob = (abbr?: string) => JOBS[jobOrder(abbr)];
+export const jobName = (abbr: string) => {
+  const job = getJob(abbr);
+  return job ? t(job.name) : t(abbr);
+};
 
 export const jobColor = (abbr?: string) => {
   const role = getJob(abbr)?.role;
@@ -118,7 +123,7 @@ export const resultColor = (m: Match) =>
 
 export const resultText = (m: Match) => {
   const result = matchResult(m);
-  return result === 'OTHER' ? '???' : result;
+  return result === 'OTHER' ? '???' : t(result);
 };
 
 export const teamColor = (localTeam: TeamName = 'Astra', team?: TeamName) => {
@@ -136,7 +141,7 @@ export const ARENA_NAMES: Partial<Record<string, string>> = {
   ArcheiaHarmonias: 'Archeia Harmonias',
 };
 
-export const arenaName = (arena = 'Unknown') => ARENA_NAMES[arena] ?? arena;
+export const arenaName = (arena = 'Unknown') => t(ARENA_NAMES[arena] ?? arena);
 
 const hasCredit = (tier: string) =>
   ['Crystal', 'Omega', 'Ultima'].includes(tier);
@@ -144,7 +149,7 @@ const hasCredit = (tier: string) =>
 export const rankString = (rank?: Rank) => {
   if (!rank) return '';
   const { tier, riser, stars, credit } = rank;
-  const name = tier === 'None' ? '' : tier;
+  const name = tier === 'None' ? '' : t(tier);
   if (hasCredit(tier)) return `${name}   ${credit}`;
   const filled = '★'.repeat(stars) + '☆'.repeat(Math.max(0, 3 - stars));
   return `${name}${riser ? ` ${riser}   ` : ''}${filled}`.trim();
@@ -153,8 +158,8 @@ export const rankString = (rank?: Rank) => {
 export const playerRankString = ({ rankTier, rankRiser }: MatchPlayer) => {
   if (!rankTier || rankTier === 'None') return '';
   return rankRiser && !hasCredit(rankTier)
-    ? `${rankTier} ${rankRiser}`
-    : rankTier;
+    ? `${t(rankTier)} ${rankRiser}`
+    : t(rankTier);
 };
 
 /** Lowest first. Every riser is 3 stars, and every star 100 credit. */
@@ -206,10 +211,12 @@ export const localDateTime = (ms?: number) => {
   return `${date.join('-')} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
+const LOCALE = lang === 'ja' ? 'ja-JP' : 'en-US';
+
 export const localDateTimeLong = (ms?: number) =>
   ms
     ? new Date(ms)
-        .toLocaleString('en-US')
+        .toLocaleString(LOCALE)
         .replace(',', '')
         .replace('\u202f', ' ')
     : '';

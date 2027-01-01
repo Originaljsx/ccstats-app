@@ -1,3 +1,4 @@
+import { t } from '../lang';
 import { Search } from 'lucide-react';
 import type { Match } from '../types';
 import { useMemo } from 'react';
@@ -33,7 +34,9 @@ const Records = ({
                 className="flex items-center"
                 style={{ height: 24 }}
               >
-                <span style={{ width: 230, color: CC.yellow }}>{label}:</span>
+                <span style={{ width: 230, color: CC.yellow }}>
+                  {t(label)}:
+                </span>
                 <span className="im-num pr-2" style={{ width: 88 }}>
                   {text}
                 </span>

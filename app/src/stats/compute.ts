@@ -1,3 +1,4 @@
+import { t } from '../lang';
 import type { Match, MatchPlayer, Team, Scores, TeamName } from '../types';
 import {
   addTotals,
@@ -495,7 +496,7 @@ export const computeRecords = (matches: Match[]) => {
       format: key === 'timeOnCrystal' ? timeSpan : String,
     })),
     ...RECORD_SCORES.map(([key, label, format]) => ({
-      label: `${label} per min`,
+      label: t('{0} per min', t(label)),
       value: (m: Match) => {
         const board = localBoard(m);
         return board && (board[key] / (m.duration ?? 0)) * 60;

@@ -1,4 +1,5 @@
 /** Events of a match as text. The words are the same as in the plugin. */
+import { t } from '../lang';
 import {
   KeyActionKind,
   type PlayerDeath,
@@ -8,9 +9,8 @@ import {
   type Match,
   type PlayerState,
 } from '../types';
-import type { ReactNode } from 'react';
 import { getAction, getStatus } from './gameData';
-import { ActionIcon, Hover, JobIcon, StatusIcon } from './imgui';
+import { ActionIcon, Hover, JobIcon, Phrase, StatusIcon } from './imgui';
 import { extraDamage, guardLeft, RECUPERATE_MP, type KeyAction } from './log';
 import { CC, findPlayer, isLocal, num, teamColor } from './match';
 import PlayerSnapshot from './PlayerSnapshot';
@@ -18,10 +18,6 @@ import PlayerSnapshot from './PlayerSnapshot';
 export const GUARD = 29054;
 
 export const actionName = (id: number) => getAction(id)?.name ?? `#${id}`;
-
-const Line = ({ children }: { children: ReactNode }) => (
-  <span className="inline-flex items-center flex-wrap gap-1">{children}</span>
-);
 
 type Snapshots = Partial<Record<string, PlayerState>>;
 
@@ -94,16 +90,20 @@ const Resources = ({ death }: { death: PlayerDeath }) => {
   const { mp, guardAgo } = death;
   const left = Math.ceil(guardLeft(death));
   const guard = () => {
-    if (guardAgo === undefined) return 'Guard was ready.';
+    if (guardAgo === undefined) return t('Guard was ready.');
     return guardAgo < 4
-      ? `Guard was used ${guardAgo}s before the knockout.`
-      : `Guard was on cooldown: ${left}s left (used ${guardAgo}s before the knockout).`;
+      ? t('Guard was used {0}s before the knockout.', guardAgo)
+      : t(
+          'Guard was on cooldown: {0}s left (used {1}s before the knockout).',
+          left,
+          guardAgo,
+        );
   };
   return (
     <span className="inline-flex items-center gap-1 ml-1.5">
       {mp !== undefined && (
         <Hover
-          tip={`MP when knocked out: ${num(mp)} / 10,000.`}
+          tip={t('MP when knocked out: {0} / 10,000.', num(mp))}
           style={{ color: mp >= RECUPERATE_MP ? CC.orange : CC.grey3 }}
         >
           {num(mp)} MP
@@ -131,33 +131,48 @@ export const Knockout = ({
   kill: Kill;
   /** From the log. Shows their MP and Guard. */
   death?: PlayerDeath | undefined;
-}) => (
-  <Line>
-    {kill.killer ? (
-      <PlayerTag
-        match={match}
-        name={`${kill.killer} ${kill.killerWorld ?? ''}`.trim()}
-        snapshot={kill.killerSnapshot}
-      />
-    ) : (
-      <span>A gentle breeze somehow</span>
-    )}
-    <span>knocked out</span>
+}) => {
+  const victim = (
     <PlayerTag
       match={match}
       name={`${kill.victim} ${kill.victimWorld ?? ''}`.trim()}
       snapshot={kill.victimSnapshot}
     />
-    {death && <Resources death={death} />}
-  </Line>
-);
+  );
+  const killer = kill.killer && (
+    <PlayerTag
+      match={match}
+      name={`${kill.killer} ${kill.killerWorld ?? ''}`.trim()}
+      snapshot={kill.killerSnapshot}
+    />
+  );
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1">
+      {killer ? (
+        <Phrase text="{0} knocked out {1}" parts={[killer, victim]} />
+      ) : (
+        <Phrase
+          text="A gentle breeze somehow knocked out {0}"
+          parts={[victim]}
+        />
+      )}
+      {death && <Resources death={death} />}
+    </span>
+  );
+};
 
 const Action = ({ id }: { id: number }) => (
-  <>
+  <span className="inline-flex items-center gap-1">
     <ActionIcon id={id} size={20} />
     <span>{actionName(id)}</span>
-  </>
+  </span>
 );
+
+const USES = {
+  cast: ['{0} cast {1}', '{0} cast {1} on {2}'],
+  used: ['{0} used {1}', '{0} used {1} on {2}'],
+  ghosted: ['{0} ghosted {1}...', '{0} ghosted {1} on {2}...'],
+} as const;
 
 export const LimitBreak = ({
   match,
@@ -170,30 +185,37 @@ export const LimitBreak = ({
 }) => {
   const snapshots = onImpact ? lb.effectSnapshots : lb.castSnapshots;
   const verb = onImpact ? 'used' : 'cast';
+  const [alone, onPlayers] = USES[lb.ghosted ? 'ghosted' : verb];
   return (
-    <Line>
-      <PlayerTag
-        match={match}
-        name={`${lb.actor} ${lb.actorWorld}`}
-        snapshot={snapshots?.[lb.actor]}
-      />
-      <span>{lb.ghosted ? 'ghosted' : verb}</span>
-      <Action id={lb.actionId} />
-      {lb.targets.length > 0 && <span>on</span>}
-      <Players match={match} names={lb.targets} snapshots={snapshots} />
-      {lb.ghosted && <span className="-ml-1">...</span>}
-    </Line>
+    <Phrase
+      text={lb.targets.length > 0 ? onPlayers : alone}
+      parts={[
+        <PlayerTag
+          key="actor"
+          match={match}
+          name={`${lb.actor} ${lb.actorWorld}`}
+          snapshot={snapshots?.[lb.actor]}
+        />,
+        <Action key="action" id={lb.actionId} />,
+        <Players
+          key="targets"
+          match={match}
+          names={lb.targets}
+          snapshots={snapshots}
+        />,
+      ]}
+    />
   );
 };
 
 const effectOf = ({ kind, status }: KeyAction) => {
   switch (kind) {
     case KeyActionKind.GuardCrack:
-      return 'Guard cracked';
+      return t('Guard cracked');
     case KeyActionKind.Vulnerability:
-      return `+${extraDamage(status)}% damage taken`;
+      return t('+{0}% damage taken', extraDamage(status));
     case KeyActionKind.Amplification:
-      return `+${extraDamage(status)}% damage dealt`;
+      return t('+{0}% damage dealt', extraDamage(status));
     default:
       return getStatus(status)?.name;
   }
@@ -207,18 +229,22 @@ export const ActionUse = ({
   action: KeyAction;
 }) => {
   const effect = effectOf(action);
+  const [alone, onPlayers] = USES.used;
   return (
-    <Line>
-      <PlayerTag match={match} name={action.actor} />
-      <span>used</span>
-      <Action id={action.actionId} />
-      {action.targets.length > 0 && <span>on</span>}
-      <Players match={match} names={action.targets} />
+    <span className="inline-flex flex-wrap items-center gap-1">
+      <Phrase
+        text={action.targets.length > 0 ? onPlayers : alone}
+        parts={[
+          <PlayerTag key="actor" match={match} name={action.actor} />,
+          <Action key="action" id={action.actionId} />,
+          <Players key="targets" match={match} names={action.targets} />,
+        ]}
+      />
       {action.kind === KeyActionKind.GuardCrack && (
         <StatusIcon id={action.status} size={20} />
       )}
       {effect && <span className="im-disabled">({effect})</span>}
-    </Line>
+    </span>
   );
 };
 
@@ -231,12 +257,16 @@ export const KitPickup = ({
   match: Match;
   player: string;
 }) => (
-  <Line>
-    <PlayerTag match={match} name={player} />
-    <span>picked up</span>
-    <ActionIcon id={STANDARD_ISSUE_ELIXIR} size={20} />
-    <span>Medicine Kit</span>
-  </Line>
+  <Phrase
+    text="{0} picked up {1}"
+    parts={[
+      <PlayerTag key="player" match={match} name={player} />,
+      <span key="kit" className="inline-flex items-center gap-1">
+        <ActionIcon id={STANDARD_ISSUE_ELIXIR} size={20} />
+        {t('Medicine Kit')}
+      </span>,
+    ]}
+  />
 );
 
 type ArenaText = {
@@ -244,8 +274,8 @@ type ArenaText = {
   label: string;
   /** If it's not known who, or it's not about players. */
   text: string;
-  /** Before and after the players. */
-  players?: (value: number) => [before: string, after: string];
+  /** `{0}` is the players, `{1}` the event's value. */
+  players?: string;
 };
 
 const ARENA_EVENTS: Partial<Record<string, ArenaText>> = {
@@ -256,7 +286,7 @@ const ARENA_EVENTS: Partial<Record<string, ArenaText>> = {
   BombCore: {
     label: 'Bomb Core',
     text: 'A bomb core was picked up.',
-    players: (stacks) => ['', `picked up a bomb core (Hardcore x${stacks}).`],
+    players: '{0} picked up a bomb core (Hardcore x{1}).',
   },
   Feathers: {
     label: 'Black Chocobo Feathers',
@@ -265,7 +295,7 @@ const ARENA_EVENTS: Partial<Record<string, ArenaText>> = {
   Turbulence: {
     label: 'Turbulence',
     text: 'Turbulence: nobody caught a feather.',
-    players: () => ['Turbulence:', 'caught a feather.'],
+    players: 'Turbulence: {0} caught a feather.',
   },
   PneumaticParade: {
     label: 'Pneumatic Parade',
@@ -274,12 +304,12 @@ const ARENA_EVENTS: Partial<Record<string, ArenaText>> = {
   Tsujigiri: {
     label: 'Clockwork Yojimbo',
     text: 'The clockwork yojimbo struck.',
-    players: () => ['The clockwork yojimbo cut', '.'],
+    players: 'The clockwork yojimbo cut {0} .',
   },
   Onmyojutsu: {
     label: 'Clockwork Onmyoji',
     text: 'The clockwork onmyoji gazed.',
-    players: () => ['The clockwork onmyoji shrank', '.'],
+    players: 'The clockwork onmyoji shrank {0} .',
   },
   HeatWave: {
     label: 'Heat Wave',
@@ -288,25 +318,22 @@ const ARENA_EVENTS: Partial<Record<string, ArenaText>> = {
   Antlion: {
     label: 'Red Sands Antlion',
     text: 'An antlion rose from the sandpit and caught nobody.',
-    players: () => ['An antlion devoured', '.'],
+    players: 'An antlion devoured {0} .',
   },
   Sabotender: {
     label: 'Sabotender',
     text: "A sabotender's 100,000 Needles hit nobody.",
-    players: (damage) => [
-      "A sabotender's 100,000 Needles hit",
-      damage > 0 ? `for ${damage.toLocaleString()} each.` : '.',
-    ],
+    players: "A sabotender's 100,000 Needles hit {0} for {1} each.",
   },
   Acutender: {
     label: 'Acutender',
     text: 'An acutender shielded nobody.',
-    players: () => ['An acutender shielded', '.'],
+    players: 'An acutender shielded {0} .',
   },
   TatamiTwist: {
     label: 'Trick Floor',
     text: 'A trick floor flipped.',
-    players: () => ['A trick floor flipped under', '.'],
+    players: 'A trick floor flipped under {0} .',
   },
 };
 
@@ -321,13 +348,14 @@ export const ArenaEvent = ({
   event: ArenaEventInfo;
 }) => {
   const info = ARENA_EVENTS[kind];
-  if (!info?.players || players.length === 0) return info?.text ?? kind;
-  const [before, after] = info.players(value);
+  if (!info?.players || players.length === 0) return t(info?.text ?? kind);
   return (
-    <Line>
-      {before && <span>{before}</span>}
-      <Players match={match} names={players} />
-      <span>{after}</span>
-    </Line>
+    <Phrase
+      text={info.players}
+      parts={[
+        <Players key="players" match={match} names={players} />,
+        num(value),
+      ]}
+    />
   );
 };

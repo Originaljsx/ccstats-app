@@ -1,4 +1,5 @@
 /** The app's text is written in English and looked up in ja.ts. */
+import { ACTIONS, STATUSES } from 'pvp-log';
 import ja from './ja';
 
 const KEY = 'ccstats.lang';
@@ -20,7 +21,19 @@ export const setLang = (next: Lang) => {
   window.location.reload();
 };
 
-const table: Partial<Record<string, string>> = lang === 'ja' ? ja : {};
+type Names = Partial<Record<string, { en: string; ja: string }>>;
+
+const gameNames = () => {
+  const all: Names[] = [STATUSES, ACTIONS];
+  return Object.fromEntries(
+    all
+      .flatMap((names) => Object.values(names))
+      .flatMap((name) => (name ? [[name.en, name.ja]] : [])),
+  );
+};
+
+const table: Partial<Record<string, string>> =
+  lang === 'ja' ? { ...gameNames(), ...ja } : {};
 
 /** `{0}`, `{1}`... are filled in. Text without a translation stays as it is. */
 export const t = (text: string, ...values: (string | number)[]) =>

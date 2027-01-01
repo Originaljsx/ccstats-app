@@ -1,3 +1,4 @@
+import { t } from '../lang';
 import type { Match } from '../types';
 import { useMemo } from 'react';
 import Chart from './Chart';
@@ -32,7 +33,9 @@ const CreditGraph = ({
   const last = played.at(-1);
   if (!first || !last) {
     return (
-      <span className="im-disabled">No ranked matches for given filters.</span>
+      <span className="im-disabled">
+        {t('No ranked matches for given filters.')}
+      </span>
     );
   }
   const credits = played.flatMap((p) => [p.before, p.after]);
@@ -56,7 +59,7 @@ const CreditGraph = ({
         const at = (lowestTick + i) * step;
         return { at, label: String(Math.round(at)) };
       })}
-      xLabel="UTC Time"
+      xLabel={t('UTC Time')}
       drawing={({ x, y, hover }) => (
         <>
           {TIERS.map(({ from, to, color }) => (

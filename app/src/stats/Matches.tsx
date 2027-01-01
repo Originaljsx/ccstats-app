@@ -1,3 +1,4 @@
+import { t } from '../lang';
 import { Clipboard } from 'lucide-react';
 import type { Match } from '../types';
 import { useState } from 'react';
@@ -52,7 +53,7 @@ const COLUMNS: ImColumn<Match>[] = [
     header: 'Queue',
     align: 'left',
     width: 50,
-    render: (m) => m.matchType ?? 'Unknown',
+    render: (m) => t(m.matchType ?? 'Unknown'),
   },
   {
     id: 'duration',
@@ -130,7 +131,10 @@ const Matches = ({
           <Clipboard size={13} />
         </ImButton>
         <span className="im-disabled ml-auto">
-          {matches.length} match{matches.length === 1 ? '' : 'es'}
+          {t(
+            matches.length === 1 ? '{0} match' : '{0} matches',
+            matches.length,
+          )}
         </span>
       </div>
       <div className="im-child flex-1 !p-0">
@@ -151,12 +155,14 @@ const Matches = ({
         <span>
           {page > 0 && (
             <ImButton onClick={() => setPage(page - 1)}>
-              Previous {PAGE}
+              {t('Previous {0}', PAGE)}
             </ImButton>
           )}
         </span>
         {(page + 1) * PAGE < matches.length && (
-          <ImButton onClick={() => setPage(page + 1)}>Next {PAGE}</ImButton>
+          <ImButton onClick={() => setPage(page + 1)}>
+            {t('Next {0}', PAGE)}
+          </ImButton>
         )}
       </div>
       {menu && (
@@ -168,7 +174,7 @@ const Matches = ({
               setMenu(undefined);
             }}
           >
-            Open match details
+            {t('Open match details')}
           </div>
         </ImPopup>
       )}

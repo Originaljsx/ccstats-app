@@ -1,3 +1,4 @@
+import { t } from '../lang';
 import { Clipboard } from 'lucide-react';
 import type { Match, MatchTimeline } from '../types';
 import {
@@ -166,7 +167,7 @@ const MatchWindow = ({ match, onClose }: Props) => {
         <button
           type="button"
           className="im-titlebar-btn"
-          title={collapsed ? 'Expand' : 'Collapse (keeps your place)'}
+          title={t(collapsed ? 'Expand' : 'Collapse (keeps your place)')}
           style={{ fontSize: 9 }}
           onClick={() => setCollapsed(!collapsed)}
         >
@@ -176,7 +177,7 @@ const MatchWindow = ({ match, onClose }: Props) => {
           className="im-titlebar-title"
           onDoubleClick={() => setCollapsed(!collapsed)}
         >
-          Match Details: {id}
+          {t('Match Details')}: {id}
         </span>
         <button type="button" className="im-titlebar-btn" onClick={onClose}>
           ✕
@@ -205,7 +206,7 @@ const MatchWindow = ({ match, onClose }: Props) => {
             {renderTab()}
           </>
         ) : (
-          'Post game statistics unavailable.'
+          t('Post game statistics unavailable.')
         )}
       </div>
     </div>
