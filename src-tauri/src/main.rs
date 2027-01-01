@@ -7,15 +7,16 @@ mod site;
 mod update;
 
 use log::{Batch, Logs, Visits};
+use serde::Serialize;
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 use tauri::ipc::{Channel, InvokeBody, Request, Response};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Manager, State, WebviewWindow};
 
-const ACT_LOGS: &str = r"Advanced Combat Tracker\FFXIVLogs";
+const ACT: &str = "Advanced Combat Tracker";
 const NEW_LINES: Duration = Duration::from_secs(1);
 
 #[derive(Default)]
@@ -69,10 +70,48 @@ fn model(app: AppHandle, path: &str) -> Result<Response> {
 fn log_folder(app: &AppHandle, source: &str) -> Result<PathBuf> {
     let paths = app.path();
     Ok(match source {
-        "ACT" => paths.data_dir().map_err(text)?.join(ACT_LOGS),
-        "IINACT" => paths.document_dir().map_err(text)?.join("IINACT"),
-        folder => folder.into(),
+        "ACT" => {
+            let act = paths.data_dir().map_err(text)?.join(ACT);
+            log::act_folder(&act).unwrap_or_else(|| act.join("FFXIVLogs"))
+        }
+        "IINACT" => match log::iinact_folder(&paths.data_dir().map_err(text)?) {
+            Some(folder) => folder,
+            None => paths.document_dir().map_err(text)?.join("IINACT"),
+        },
+        folder => log::within(folder.into()),
     })
+}
+
+/// Shown in the settings.
+#[derive(Serialize)]
+struct LogFolder {
+    path: PathBuf,
+    exists: bool,
+    logs: usize,
+    newest: Option<String>,
+}
+
+#[tauri::command(async)]
+fn find_logs(app: AppHandle, source: &str) -> Result<LogFolder> {
+    let path = log_folder(&app, source)?;
+    let mut logs = log::list(&path);
+    Ok(LogFolder {
+        exists: path.is_dir(),
+        logs: logs.len(),
+        newest: logs.pop(),
+        path,
+    })
+}
+
+/// None if it was cancelled. Opens in the folder that's used now.
+#[tauri::command(async)]
+fn choose_folder(window: WebviewWindow, source: &str) -> Result<Option<PathBuf>> {
+    let start = log_folder(window.app_handle(), source)?;
+    let mut dialog = rfd::FileDialog::new().set_parent(&window);
+    if start.is_dir() {
+        dialog = dialog.set_directory(start);
+    }
+    Ok(dialog.pick_folder())
 }
 
 #[tauri::command(async)]
@@ -138,6 +177,8 @@ fn main() {
             write_file,
             model,
             list_logs,
+            find_logs,
+            choose_folder,
             find_visits,
             read_visit,
             open_logs,

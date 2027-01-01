@@ -430,6 +430,10 @@ const ja: Record<string, string> = {
   'Remind Me Later': '後で',
   'Other folder': '他のフォルダー',
   'Network logs': 'ネットワークログ',
+  'Choose...': '選択...',
+  '{0} logs, the newest is {1}': 'ログ{0}件、最新は{1}',
+  'There are no logs in this folder.': 'このフォルダーにはログがありません。',
+  "This folder doesn't exist.": 'このフォルダーは存在しません。',
   'Where matches are read from. ACT needs the FFXIV plugin. Pick another folder if you moved the logs.':
     '試合を読み込む場所です。ACTにはFFXIVプラグインが必要です。ログの保存先を変えた場合は、そのフォルダーを指定してください。',
   'A tactical crystal': 'クリスタル',

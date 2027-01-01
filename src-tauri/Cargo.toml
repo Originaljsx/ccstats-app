@@ -1,11 +1,12 @@
 [package]
 name = "ccstats"
-version = "0.1.9"
+version = "0.1.10"
 edition = "2021"
 publish = false
 
 [dependencies]
 game-data = { path = "../crates/game-data" }
+rfd = "0.18"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"

@@ -100,6 +100,34 @@ pub fn list(folder: &Path) -> Vec<String> {
     names
 }
 
+/// From IINACT's own settings. Documents may have been moved to OneDrive since.
+pub fn iinact_folder(app_data: &Path) -> Option<PathBuf> {
+    let file = app_data.join("XIVLauncher/pluginConfigs/IINACT.json");
+    let text = fs::read_to_string(file).ok()?;
+    let settings: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
+    let folder = settings["LogFilePath"].as_str()?;
+    (!folder.is_empty()).then(|| folder.into())
+}
+
+/// From the settings of ACT's FFXIV plugin.
+pub fn act_folder(act: &Path) -> Option<PathBuf> {
+    let file = act.join("Config/FFXIV_ACT_Plugin.config.xml");
+    let text = fs::read_to_string(file).ok()?;
+    let (_, rest) = text.split_once(r#"Name="txtLogFileDirectory" Value=""#)?;
+    let (folder, _) = rest.split_once('"')?;
+    (!folder.is_empty()).then(|| folder.replace("&apos;", "'").replace("&amp;", "&").into())
+}
+
+/// The logs are in here if someone chose ACT's own folder.
+pub fn within(folder: PathBuf) -> PathBuf {
+    let inside = folder.join("FFXIVLogs");
+    if list(&folder).is_empty() && inside.is_dir() {
+        inside
+    } else {
+        folder
+    }
+}
+
 /// Only names from `list`, so nothing else can be read.
 fn path_of(folder: &Path, name: &str) -> io::Result<PathBuf> {
     if order(name).is_none() || name.contains(['/', '\\', ':']) {
@@ -326,6 +354,11 @@ mod tests {
         );
         let open = find_visits(&folder, "Network_30200_20261226.log")?;
         assert_eq!((open.visits.len(), open.rest), (0, 10));
+        fs::create_dir_all(folder.join("FFXIVLogs"))?;
+        assert_eq!(within(folder.clone()), folder);
+        let inside = folder.join("FFXIVLogs");
+        fs::create_dir_all(inside.join("FFXIVLogs"))?;
+        assert_eq!(within(inside.clone()), inside.join("FFXIVLogs"));
         assert!(find_visits(&folder, r"..\Network_1_2.log").is_err());
         let next = logs.read()?;
         assert_eq!(next.text, "02|t|new|\n");
@@ -337,6 +370,37 @@ mod tests {
         assert_eq!((open.visits.len(), open.rest), (0, 10));
         let mut logs = Logs::new(folder.clone(), "Network_30200_20261226.log", open.rest)?;
         assert_eq!(logs.read()?.text, "01|t|408|\n21|t|hit|\n");
+        fs::remove_dir_all(&folder)
+    }
+
+    #[test]
+    fn reads_the_settings_of_iinact() -> io::Result<()> {
+        let folder = std::env::temp_dir().join(format!("ccstats-iinact-{}", std::process::id()));
+        assert_eq!(iinact_folder(&folder), None);
+        let settings = folder.join("XIVLauncher/pluginConfigs");
+        fs::create_dir_all(&settings)?;
+        let text = r#"{"LogFilePath": "D:\\Logs", "Version": 1}"#;
+        fs::write(settings.join("IINACT.json"), text)?;
+        assert_eq!(iinact_folder(&folder), Some(r"D:\Logs".into()));
+        fs::remove_dir_all(&folder)
+    }
+
+    #[test]
+    fn reads_the_settings_of_act() -> io::Result<()> {
+        let folder = std::env::temp_dir().join(format!("ccstats-act-{}", std::process::id()));
+        assert_eq!(act_folder(&folder), None);
+        let config = folder.join("Config");
+        fs::create_dir_all(&config)?;
+        let write = |value: &str| {
+            let text = format!(
+                r#"<Config><SettingsSerializer><TextBox Name="txtLogFileDirectory" Value="{value}" /></SettingsSerializer></Config>"#
+            );
+            fs::write(config.join("FFXIV_ACT_Plugin.config.xml"), text)
+        };
+        write(r"D:\Me &amp; you\Logs")?;
+        assert_eq!(act_folder(&folder), Some(r"D:\Me & you\Logs".into()));
+        write("")?;
+        assert_eq!(act_folder(&folder), None);
         fs::remove_dir_all(&folder)
     }
 

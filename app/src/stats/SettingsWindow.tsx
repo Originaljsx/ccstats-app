@@ -1,7 +1,8 @@
 import { faArrowRotateLeft } from '@fortawesome/free-solid-svg-icons/faArrowRotateLeft';
 import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
 import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { api, type LogFolder } from '../api';
 import { t } from '../lang';
 import { WebsiteSettings } from '../upload/WebsiteSettings';
 import FaIcon from './FaIcon';
@@ -16,10 +17,12 @@ import {
   HelpMarker,
   Separator,
 } from './imgui';
+import { CC } from './match';
 import {
   changeSettings,
   DEFAULT_COLORS,
   DEFAULT_SETTINGS,
+  getSettings,
   useFlag,
   useSettings,
   type ColorKey,
@@ -153,9 +156,42 @@ const Colors = () => {
 
 const SOURCES = ['ACT', 'IINACT', 'Other folder'] as const;
 
+const FolderStatus = ({ folder }: { folder: LogFolder }) => {
+  if (!folder.exists || !folder.logs)
+    return (
+      <span style={{ color: CC.red }}>
+        {t(
+          folder.exists
+            ? 'There are no logs in this folder.'
+            : "This folder doesn't exist.",
+        )}
+      </span>
+    );
+  return (
+    <span style={{ color: CC.grey }}>
+      {t('{0} logs, the newest is {1}', folder.logs, folder.newest ?? '')}
+    </span>
+  );
+};
+
 const LogSource = () => {
   const { logs } = useSettings();
   const source = SOURCES.find((s) => s === logs) ?? 'Other folder';
+  const [found, setFound] = useState<LogFolder & { source: string }>();
+  useEffect(() => {
+    if (!logs) return;
+    void api.findLogs(logs).then((folder) => {
+      // It can have changed since.
+      if (getSettings().logs === logs) setFound({ ...folder, source: logs });
+    });
+  }, [logs]);
+  const folder = found?.source === logs ? found : undefined;
+  const choose = async () => {
+    const chosen = await api.chooseFolder(logs || 'ACT');
+    if (!chosen) return;
+    const { path } = await api.findLogs(chosen);
+    changeSettings({ logs: path });
+  };
   return (
     <>
       <div className="flex items-center gap-1">
@@ -170,14 +206,16 @@ const LogSource = () => {
         {t('Network logs')}
         <HelpMarker text="Where matches are read from. ACT needs the FFXIV plugin. Pick another folder if you moved the logs." />
       </div>
-      {source === 'Other folder' && (
+      <div className="flex items-center gap-1">
         <ImInput
-          value={logs}
-          onChange={(folder) => changeSettings({ logs: folder })}
+          value={source === 'Other folder' ? logs : (folder?.path ?? '')}
+          onChange={(path) => changeSettings({ logs: path })}
           hint={'C:\\...\\FFXIVLogs'}
           width="100%"
         />
-      )}
+        <ImButton onClick={() => void choose()}>Choose...</ImButton>
+      </div>
+      {folder && <FolderStatus folder={folder} />}
     </>
   );
 };

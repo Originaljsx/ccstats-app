@@ -3,6 +3,7 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 import type { LogMatch } from 'pvp-log';
 import {
   buildMatch,
+  pack,
   packDetails,
   READER_VERSION,
   type Details,
@@ -64,13 +65,16 @@ const saveMatches = async (next: Match[]) => {
   listeners.forEach((listener) => listener());
 };
 
-const readDetails = async (id: string): Promise<Details> => {
-  const bytes = await read(detailsFile(id));
-  if (!bytes) return {};
+const unpack = async (bytes: ArrayBuffer): Promise<Details> => {
   const json = new Blob([bytes])
     .stream()
     .pipeThrough(new DecompressionStream('gzip'));
   return parseJson(await new Response(json).text());
+};
+
+const readDetails = async (id: string): Promise<Details> => {
+  const bytes = await read(detailsFile(id));
+  return bytes ? unpack(bytes) : {};
 };
 
 /** The open match is asked for by several tabs. */
@@ -83,6 +87,14 @@ const detailsOf = (id: string) => {
 const getMatches = () => {
   matches ??= readMatches();
   return matches;
+};
+
+export type LogFolder = {
+  path: string;
+  exists: boolean;
+  logs: number;
+  /** Name of the newest log. */
+  newest: string | null;
 };
 
 const results: GameResults[] = [];
@@ -108,17 +120,39 @@ const knownAs = (known: Match[], match: Match) =>
       Math.abs((m.matchStart ?? 0) - (match.matchStart ?? 0)) < SAME_MATCH_MS,
   );
 
+/** The kits the game told about aren't in every log. */
+const withOldKits = async (id: string, details: ArrayBuffer) => {
+  const { pickups } = (await readDetails(id)).timeline ?? {};
+  if (!pickups?.length) return details;
+  const next = await unpack(details);
+  const { timeline } = next;
+  if (!timeline || (timeline.pickups?.length ?? 0) >= pickups.length)
+    return details;
+  return pack({ ...next, timeline: { ...timeline, pickups } });
+};
+
+/** What's saved for a match that was read, if it's any better than before. */
+const betterOf = (before: Match | undefined, match: Match) => {
+  if (!before) return match;
+  const isNewer = before.readBy !== match.readBy;
+  if (!match.estimated) return before.estimated ? match : undefined;
+  if (!isNewer) return undefined;
+  return before.estimated ? match : { ...before, readBy: match.readBy };
+};
+
 const addMatches = async (found: ReadMatch[]) => {
   let known = await getMatches();
   const files: Promise<unknown>[] = [];
   for (const { match, details } of found) {
     const before = knownAs(known, match);
-    const isBetter = !match.estimated || before?.readBy !== match.readBy;
-    if (before && !(before.estimated && isBetter)) continue;
+    const better = betterOf(before, match);
+    if (!better) continue;
     const { id = match.id, isBookmarked, tags } = before ?? {};
-    files.push(write(detailsFile(id), new Uint8Array(details)));
+    const packed = before ? await withOldKits(id, details) : details;
+    files.push(write(detailsFile(id), new Uint8Array(packed)));
+    if (latest?.id === id) latest = undefined;
     known = known.filter((m) => m !== before);
-    known.push({ ...match, id, isBookmarked, tags });
+    known.push({ ...better, id, isBookmarked, tags });
   }
   if (!files.length) return;
   await Promise.all(files);
@@ -143,7 +177,7 @@ export const api = {
   getEntered: async () =>
     new Set(
       (await getMatches())
-        .filter((m) => !m.estimated || m.readBy === READER_VERSION)
+        .filter((m) => m.readBy === READER_VERSION)
         .map((m) => m.dutyStart),
     ),
   updateMatches: (ids: string[], change: (match: Match) => Partial<Match>) => {
@@ -184,6 +218,12 @@ export const api = {
   /** In the browser. Only ccstats and the Lodestone are allowed. */
   openLink: (url: string) => void invoke('plugin:opener|open_url', { url }),
 
+  /** Where the logs of a source are. */
+  findLogs: async (source: string) =>
+    trust<LogFolder>(await invoke('find_logs', { source })),
+  /** Null if it was cancelled. */
+  chooseFolder: async (source: string) =>
+    trust<string | null>(await invoke('choose_folder', { source })),
   /** Oldest first. */
   listLogs: async (source: string) =>
     trust<string[]>(await invoke('list_logs', { source })),
