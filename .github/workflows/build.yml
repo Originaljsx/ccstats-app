@@ -1,8 +1,8 @@
 name: Build
 
-# Every push to main builds the app and keeps it as the "test" release.
-# A new version in src-tauri/Cargo.toml is also published, and the app offers it
-# as an update. Its notes are the body of that commit.
+# Every push to main builds and starts the app. A new version in
+# src-tauri/Cargo.toml is also published, and the app offers it as an update.
+# Its notes are the body of that commit.
 
 on:
   push:
@@ -55,17 +55,8 @@ jobs:
       - run: ./scripts/smoke-test.ps1 | Tee-Object smoke.txt
       - name: Try an update
         run: node scripts/update-test.mjs (Get-Item target\release\bundle\nsis\*-setup.exe).FullName "$env:LOCALAPPDATA\ccstats\ccstats.exe"
-      # The newest build, always under the same release.
       - if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release view test || gh release create test --prerelease --title 'Test build' --notes 'The newest build of main.'
-          $files = Get-ChildItem target\release\bundle\nsis\*-setup.exe, smoke.png, smoke.txt -ErrorAction SilentlyContinue
-          foreach ($asset in (gh release view test --json assets --jq '.assets[].name')) {
-            if ($asset -notin $files.Name) { gh release delete-asset test $asset --yes }
-          }
-          gh release upload test $files.FullName --clobber
+        run: if (Test-Path smoke.txt) { "::notice::" + ((Get-Content smoke.txt) -join '%0A') }
       - name: Publish a new version
         env:
           GH_TOKEN: ${{ github.token }}

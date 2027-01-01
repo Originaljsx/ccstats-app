@@ -52,20 +52,6 @@ impl Duties {
         Some(Self(all))
     }
 
-    /// A duty or a map alone, in case they come in separate packets.
-    pub fn hint(&self, data: &[u8]) -> Option<(u16, usize)> {
-        if data.len() > MAX_SIZE {
-            return None;
-        }
-        (0..data.len()).step_by(2).find_map(|at| {
-            let value = u16_at(data, at)?;
-            self.0
-                .iter()
-                .any(|duty| duty.id == value || duty.territory == value)
-                .then_some((value, at))
-        })
-    }
-
     pub fn find(&self, data: &[u8]) -> Option<Entered<'_>> {
         if data.len() > MAX_SIZE {
             return None;

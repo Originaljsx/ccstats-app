@@ -1,7 +1,6 @@
 /**
- * The arenas' own events and medicine kits: bombs, feathers, the parade, the
- * heat wave. The log has the objects and NPCs, so a good part of it is worked
- * out from when they come and go. Needs OverlayPlugin's lines.
+ * The arenas' own events: bombs, feathers, the parade, the heat wave. The log
+ * has their NPCs, so a good part of it is worked out from when they come and go.
  */
 import type { LogLine } from './line';
 import {
@@ -70,7 +69,7 @@ export type KitPickup = { t: number; player: string; x: number; y: number };
 export type ArenaLog = {
   events: ArenaEvent[];
   markers: ArenaMarker[];
-  /** Missing without OverlayPlugin, which has the kits. */
+  /** Not in the log. See pickupsAt. */
   pickups?: KitPickup[];
   /** When the arena's countdown ran out. */
   specials: number[];
@@ -89,13 +88,6 @@ const NPCS: Partial<Record<string, ArenaMarkerKind>> = {
   12317: 'TrickFloor',
   // Only its circles are kept.
   12674: 'GeyserCircle',
-};
-/** Event object ID. */
-const OBJECTS: Partial<Record<string, ArenaMarkerKind | 'Kit'>> = {
-  '1EB6A0': 'Kit',
-  '1EB6A2': 'BombOrb',
-  '1EBCCA': 'SwiftOrb',
-  '1EB863': 'Gold',
 };
 const MOVING = new Set<ArenaMarkerKind>([
   'Feather',
@@ -168,19 +160,9 @@ const AFTER_COUNTDOWN: Partial<Record<ArenaEventKind, number>> = {
 };
 
 const FLIP_MS = 1000;
-/** Kits come back this long after they're taken. */
-const KIT_MS = 30_000;
-/** Objects are removed this long after they're taken. */
-const TAKEN_MS = 3100;
-const KIT_TAKEN_MS = 3300;
-const KIT_HEAL = 30_000;
-const KIT_REACH = 12;
-const GOLD_REACH = 8;
-
 type Place = { x: number; y: number };
 /** Geysers have no marker, only their casts do. */
 type Seen = Place & { kind: ArenaMarkerKind; marker?: ArenaMarker };
-type Kit = Place & { from: number; gone?: number };
 
 const numberOf = (field: string | undefined) => (field ? Number(field) : NaN);
 
@@ -189,24 +171,16 @@ export class ArenaTracker extends MatchTracker {
 
   private markers: ArenaMarker[] = [];
 
-  private kits: Kit[] = [];
-
   private npcs = new Map<string, Seen>();
-
-  private objects = new Map<string, ArenaMarker | Kit>();
 
   private hardcore = new Map<string, number>();
 
   private last = 0;
 
-  private hasObjects = false;
-
   protected clear() {
     this.events = [];
     this.markers = [];
-    this.kits = [];
     this.npcs.clear();
-    this.objects.clear();
     this.hardcore.clear();
   }
 
@@ -271,47 +245,6 @@ export class ArenaTracker extends MatchTracker {
     // It stood still until now, or jumped.
     if (t - since > 1500) path.push(t - 200, lastX, lastY);
     path.push(t, x, y);
-  }
-
-  private memory(f: LogLine, t: number) {
-    this.hasObjects = true;
-    const id = f[3];
-    if (f[2] === 'Remove') {
-      this.left(id, t);
-      const object = this.objects.get(id);
-      if (object && 'kind' in object) object.end = t;
-      else if (object) object.gone = t;
-      this.objects.delete(id);
-      return;
-    }
-    const fields: Partial<Record<string, string>> = {};
-    for (let i = 4; i < f.length; i += 2) {
-      if (f[i]) fields[f[i] ?? ''] = f[i + 1];
-    }
-    const { PosX, PosY, Type, BNpcID = '' } = fields;
-    const npc = this.npcs.get(id);
-    if (npc) {
-      if (!PosX && !PosY) return;
-      this.moved(
-        id,
-        t,
-        numberOf(PosX ?? `${npc.x}`),
-        numberOf(PosY ?? `${npc.y}`),
-      );
-      return;
-    }
-    const kind = Type === '7' && f[2] === 'Add' && OBJECTS[BNpcID];
-    if (!kind) return;
-    // Fields that are 0 are left out.
-    const at = { x: numberOf(PosX) || 0, y: numberOf(PosY) || 0 };
-    if (kind === 'Kit') {
-      const kit: Kit = { ...at, from: t };
-      this.kits.push(kit);
-      this.objects.set(id, kit);
-    } else {
-      const marker = this.mark({ kind, start: t, end: Infinity, ...at });
-      this.objects.set(id, marker);
-    }
   }
 
   private casting(f: LogLine, t: number) {
@@ -390,52 +323,18 @@ export class ArenaTracker extends MatchTracker {
         if (statusOf(f).status === HARDCORE)
           this.hardcore.delete(statusOf(f).tgt);
         return undefined;
-      case '261': {
-        this.memory(f, t);
-        return;
-      }
-      case '270':
-      case '271': {
-        this.moved(f[2], t, numberOf(f[6]), numberOf(f[7]));
-        return;
-      }
       default:
         return undefined;
     }
   }
 
-  private pickups(near: ReturnType<typeof nearby>) {
-    return this.kits.flatMap((kit): KitPickup[] => {
-      if (kit.gone === undefined) return [];
-      const next = this.kits.find(
-        (k) => k.x === kit.x && k.y === kit.y && k.from > kit.from,
-      );
-      const t = next ? next.from - KIT_MS : kit.gone - KIT_TAKEN_MS;
-      const taker = near(kit, t, KIT_REACH)
-        .map((n) => ({
-          ...n,
-          far: n.far - (wasHealed(n.actor, n.rel) ? KIT_REACH : 0),
-        }))
-        .sort((a, b) => a.far - b.far)[0];
-      return taker
-        ? [{ t, player: taker.actor.id, x: taker.x, y: taker.y }]
-        : [];
-    });
-  }
-
-  /** The log doesn't say who took something, so it's who was there. */
-  result(replay: Replay | null): ArenaLog {
-    const near = nearby(replay);
-    const markers = this.markers.map((m): ArenaMarker => {
-      const marker = { ...m, end: Math.min(m.end, this.last) };
-      if (m.kind !== 'Gold' || m.end === Infinity) return marker;
-      const taker = near(m, m.end - TAKEN_MS, GOLD_REACH)[0]?.actor.id;
-      return taker ? { ...marker, player: taker } : marker;
-    });
+  result(): ArenaLog {
     return {
       events: this.events,
-      markers,
-      ...(this.hasObjects && { pickups: this.pickups(near) }),
+      markers: this.markers.map((m) => ({
+        ...m,
+        end: Math.min(m.end, this.last),
+      })),
       specials: this.events.flatMap(({ kind, t }) => {
         const after = AFTER_COUNTDOWN[kind];
         return after === undefined ? [] : [t - after];
@@ -465,29 +364,3 @@ export const pickupsAt = (
     const at = actor && placeAt(actor, t - (replay?.t0 ?? 0));
     return at ? [{ t, player, ...at }] : [];
   });
-
-/** A kit heals 30,000, or as much as is missing. */
-const wasHealed = ({ vit }: ReplayActor, t: number) => {
-  for (let i = 4; i < vit.length; i += 4) {
-    const [at = 0, hp = 0, max = 0] = vit.slice(i, i + 3);
-    if (at > t + 700) return false;
-    const healed = hp - (vit[i - 3] ?? 0);
-    if (at > t - 400 && healed > 0 && (hp >= max || healed >= KIT_HEAL * 0.9))
-      return true;
-  }
-  return false;
-};
-
-/** The players within reach, nearest first. */
-const nearby =
-  (replay: Replay | null) => (to: Place, t: number, reach: number) => {
-    const rel = t - (replay?.t0 ?? 0);
-    return (replay?.actors ?? [])
-      .flatMap((actor) => {
-        const at = actor.kind === 'player' ? placeAt(actor, rel) : undefined;
-        if (!at) return [];
-        const far = Math.hypot(at.x - to.x, at.y - to.y);
-        return far <= reach ? [{ actor, rel, far, ...at }] : [];
-      })
-      .sort((a, b) => a.far - b.far);
-  };

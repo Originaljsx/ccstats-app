@@ -12,9 +12,9 @@ const BATCH: usize = 1 << 20;
 const BUFFER: usize = 1 << 18;
 
 /// The lines packages/pvp-log reads. The chat is the biggest one it doesn't.
-const KINDS: [&[u8]; 21] = [
+const KINDS: [&[u8]; 17] = [
     b"01", b"02", b"03", b"04", b"20", b"21", b"22", b"23", b"24", b"25", b"26", b"29", b"30",
-    b"33", b"37", b"38", b"39", b"261", b"264", b"270", b"271",
+    b"33", b"37", b"38", b"39",
 ];
 
 #[derive(Default, Serialize)]

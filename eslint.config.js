@@ -7,7 +7,7 @@ export default defineConfig(
   { ignores: ['target/**'] },
   {
     files: ['{packages,app}/**/*.{ts,tsx}'],
-    ignores: ['**/dist/**', '**/test/**', '**/scripts/**'],
+    ignores: ['**/dist/**', '**/test/**'],
     extends: [ts.configs.strictTypeChecked],
     languageOptions: { parserOptions: { projectService: true } },
     plugins: { hooks, sonar },

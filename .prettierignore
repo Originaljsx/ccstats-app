@@ -2,4 +2,3 @@ target
 dist
 package-lock.json
 packages/pvp-log/data
-packages/pvp-log/reference

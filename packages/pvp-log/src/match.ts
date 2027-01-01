@@ -248,7 +248,7 @@ const createTrackers = (start: number) => {
       npcs,
       deaths: deaths.result().map((d) => ({ ...d, t: Math.min(d.t, end) })),
       keyActions: actions.keyActions(),
-      arenaLog: arena.result(built),
+      arenaLog: arena.result(),
       replay: built,
     };
   };

@@ -1,68 +1,53 @@
 # ccstats
 
-Match history and stats for Crystalline Conflict (FINAL FANTASY XIV) from ACT's logs, for players who don't use Dalamud. Has the same pages as PvP Tracker Plus, in English and Japanese, and can share ranked matches on [ccstats](https://ccstats.vercel.app).
+Match history, stats and replays for Crystalline Conflict in Final Fantasy XIV. It reads the logs of ACT, so you don't need Dalamud.
 
-## Setup
+![The scoreboard of a match](docs/images/match.jpg)
 
-You need Windows and [ACT](https://advancedcombattracker.com) with its FFXIV plugin. If you already use ACT for FINAL FANTASY XIV, start with step 3.
+**[Download ccstats for Windows](https://github.com/Originaljsx/ccstats-app/releases/latest/download/ccstats-setup.exe)**
 
-### 1. Install ACT
+## Before you start
 
-1. On [advancedcombattracker.com](https://advancedcombattracker.com/download.php), download **Advanced Combat Tracker - Setup** and run it.
-2. Open ACT. The Startup Wizard comes up by itself. You can also open it from **Options > Miscellaneous > Show Startup Wizard**.
+You need [ACT](https://advancedcombattracker.com) with the FFXIV plugin. There's nothing to change in its settings.
 
-### 2. Add the FFXIV plugin
+## How to use
 
-1. In the wizard, under **Parsing Plugin**, choose **FFXIV Parsing Plugin** and click **Download/Enable Plugin**.
-2. Click **Next**, and **Yes** when ACT asks if it's for Final Fantasy XIV.
-3. Click **Next** and **Close**.
+1. Download and run the installer. If Windows shows "Windows protected your PC", click **More info**, then **Run anyway**. The installer isn't signed.
+2. Open ACT and ccstats before you queue, and keep both open until the match is over.
+3. The match shows up within a minute after it ends.
 
-`FFXIV_ACT_Plugin.dll` should now be checked in **Plugins > Plugin Listing**. To see if it works, start the game, open the FFXIV plugin's own tab in **Plugins** and click **Test Game Connection**.
+Matches in your old ACT logs are added when you first open ccstats. Their scores are counted from the log, so they can be slightly off, and they don't have your rank.
 
-### 3. Install ccstats
+ccstats tells you when there's a new version and installs it if you say yes.
 
-1. Download **ccstats-setup.exe** from the [latest release](https://github.com/Originaljsx/ccstats-app/releases/latest).
-2. Run it. If Windows shows "Windows protected your PC", click **More info** and **Run anyway**. It shows that because the installer isn't signed.
+## What it shows
 
-The app checks for new versions by itself and asks before it installs one.
+It has the same pages as the PvP Tracker Plus plugin, in English and Japanese (top right corner).
 
-### 4. Play
+- **Matches:** your match history. Click a match for its scoreboard, timeline, graphs, replay and actions.
+- **Summary, Records, Jobs, Players, Credit:** your stats, filtered by queue, rank, arena, time, job or player.
 
-Open ACT and ccstats before the match, and leave both open until you're back from it. The match shows up within a minute.
+![The Summary tab](docs/images/summary.jpg)
 
-Matches from before you had ccstats are read from ACT's old logs. Their scores are added up from the log and can be slightly off, and they have no ranks.
+The replay shows the match in 3D or 2D, with HP, buffs, limit breaks, medicine kits and arena events.
 
-### Optional: OverlayPlugin
+![The 3D replay of a match](docs/images/replay.jpg)
 
-With [OverlayPlugin](https://overlayplugin.github.io/docs/setup), the crystal moves smoother in replays, and medicine kits also show when ccstats wasn't open. In ACT, go to **Plugins > Plugin Listing > Get Plugins...**, choose **Overlay Plugin** and click **Download and Enable**.
+## Sharing on ccstats
 
-### If something is missing
+You can upload your ranked matches to [ccstats.vercel.app](https://ccstats.vercel.app), which has player pages and rankings. ccstats asks once if you want to. You can change it later in the settings (the gear on the Matches tab), under **Website**.
 
-- **No matches at all:** check that ACT was open during the match. If you moved ACT's logs or use IINACT, set **Network logs** in the settings (the gear on the Matches tab).
-- **"Scores are added up from the log":** ccstats didn't get the results screen from the game. Open ACT and ccstats before the match ends. If you run the game as administrator, run ACT and ccstats that way too.
-- **Matches don't upload:** only ranked matches with the scores from the results screen are shared, and only if you turned it on in the settings, under **Website**.
+Only matches played with ccstats open are uploaded, since the others don't have exact scores.
 
-## Code
+## Something's missing?
 
-- `packages/pvp-log`: reads ACT's network log. Also holds the PvP actions, statuses and duties. Doesn't depend on the app.
-- `crates/game-data`: reads the results screen and medicine kits from the packets that ACT's FFXIV plugin passes on through Deucalion.
-- `app`: the pages.
-- `src-tauri`: the Windows app around them.
+- **No matches:** ACT has to be open during the match. If you use IINACT or moved ACT's logs, choose the folder under **Network logs** in the settings.
+- **"Scores are added up from the log":** ACT or ccstats wasn't open when the match ended. If you run the game as administrator, run both of them as administrator too.
 
-## Building
-
-On Windows with Node and Rust: `npm ci`, then `npx tauri build`. The installer ends up in `target/release/bundle/nsis`. GitHub does the same for every push and starts the app once with a made-up log (`scripts/smoke-test.ps1`).
-
-## Testing the results screen
-
-`cargo build --release --target x86_64-pc-windows-gnu` builds `results-test.exe`. Run it next to ACT and the game, play a match, and compare.
-
-## Releasing
-
-Change the version in `src-tauri/Cargo.toml` and write the release notes in the body of that commit. GitHub publishes it and the app offers it as an update.
+For anything else, [open an issue](https://github.com/Originaljsx/ccstats-app/issues). English and Japanese are both fine.
 
 ## License
 
-GPL-2.0. The pages are ported from [PvpStats](https://github.com/wrath16/PvpStats), which has the MIT license. Icons and maps are from the game.
+[GPL-2.0](LICENSE). The pages are based on [PvpStats](https://github.com/wrath16/PvpStats) by wrath16 (MIT).
 
 © SQUARE ENIX
