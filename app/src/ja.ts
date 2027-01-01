@@ -744,8 +744,8 @@ const ja: Record<string, string> = {
   'Paste it into your character profile text. This proves the character is yours, and nothing is uploaded until you do. The same link works for all your characters.':
     'キャラクターのプロフィール文に貼り付けてください。本人のキャラクターであることの確認に使い、それまでは何もアップロードされません。同じリンクを全キャラクターで使えます。',
   '3. Check': '3. 確認する',
-  "Save your profile, then press Check. Your ranked matches from Season 12 on will upload and your credit will show on the website. Your characters aren't linked to each other publicly.":
-    'プロフィールを保存してから「確認」を押してください。シーズン12以降のランクマッチがアップロードされ、クレジットがウェブサイトに表示されます。キャラクター同士の関連は公開されません。',
+  "Save your profile, then press Check. Ranked matches you played with ccstats open will upload and your credit will show on the website. Your characters aren't linked to each other publicly.":
+    'プロフィールを保存してから「確認」を押してください。ccstatsを開いてプレイしたランクマッチがアップロードされ、クレジットがウェブサイトに表示されます。キャラクター同士の関連は公開されません。',
   'Your characters show here once you played a match.':
     '試合をするとキャラクターがここに表示されます。',
   'Matches not uploaded: {0}.': '未アップロードの試合：{0}',
@@ -759,8 +759,8 @@ const ja: Record<string, string> = {
   'Share your ranked matches?': 'ランクマッチを共有しますか？',
   'Upload your ranked matches to ccstats.vercel.app? It has standings, player profiles and match history.':
     'ランクマッチの試合をccstats.vercel.appにアップロードしますか？ランキング、プレイヤーのプロフィール、試合履歴を見られるサイトです。',
-  "To verify your character, you'll get a link to put in your Lodestone profile. Matches you already played from Season 12 on upload after that. You can turn this off or delete your data in Settings > Website.":
-    'キャラクターの確認のため、Lodestoneのプロフィールに貼るリンクが発行されます。確認後、シーズン12以降のこれまでの試合がアップロードされます。「設定」の「ウェブサイト」でいつでも共有をやめたり、データを削除したりできます。',
+  "To verify your character, you'll get a link to put in your Lodestone profile. Matches you already played with ccstats open upload after that. You can turn this off or delete your data in Settings > Website.":
+    'キャラクターの確認のため、Lodestoneのプロフィールに貼るリンクが発行されます。確認後、これまでにccstatsを開いてプレイした試合がアップロードされます。「設定」の「ウェブサイト」でいつでも共有をやめたり、データを削除したりできます。',
   Share: '共有する',
   "Don't share": '共有しない',
   'Uploading {0}/{1}...': 'アップロード中 {0}/{1}...',
@@ -775,7 +775,7 @@ const ja: Record<string, string> = {
     '{0}を確認しました。プロフィールのリンクは削除して構いません。',
   'Your website data was deleted and sharing is off.':
     'ウェブサイトのデータを削除し、共有をオフにしました。',
-  "Couldn't find that character on the Lodestone. If it's hidden from the character search, paste the link to its Lodestone page under Check. This needs the latest plugin version.":
+  "Couldn't find that character on the Lodestone. If it's hidden from the character search, paste the link to its Lodestone page under Check.":
     'Lodestoneでこのキャラクターが見つかりませんでした。検索に表示されない場合は、Lodestoneのページのリンクを下に貼り付けてください。',
   "Couldn't reach the Lodestone. Try again later.":
     'Lodestoneに接続できませんでした。しばらくしてからもう一度お試しください。',

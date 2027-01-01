@@ -255,7 +255,12 @@ const failed = async (error: unknown) => {
     change({ status: t('Something went wrong.') });
     return;
   }
-  change({ status: t(error.message) });
+  // The site's text is written for the plugin.
+  const text = error.message.replace(
+    ' This needs the latest plugin version.',
+    '',
+  );
+  change({ status: t(text) });
   if (error.status !== UNAUTHORIZED) return;
   // The token isn't valid anymore. A new one is made next time.
   keep({ token: undefined, told: undefined });

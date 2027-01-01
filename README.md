@@ -2,7 +2,7 @@
 
 English | [日本語](README.ja.md)
 
-Match history, stats and replays for Crystalline Conflict in Final Fantasy XIV. It reads the logs of ACT, so you don't need Dalamud.
+Match history, stats and replays for Crystalline Conflict in Final Fantasy XIV, from your ACT logs.
 
 **[Download ccstats for Windows](https://github.com/Originaljsx/ccstats-app/releases/latest/download/ccstats-setup.exe)**
 
@@ -10,7 +10,7 @@ Match history, stats and replays for Crystalline Conflict in Final Fantasy XIV. 
 
 ## Before you start
 
-You need [ACT](https://advancedcombattracker.com) with the FFXIV plugin. There's nothing to change in its settings.
+You need [ACT](https://advancedcombattracker.com) with the FFXIV plugin.
 
 ## How to use
 
@@ -24,7 +24,7 @@ ccstats tells you when there's a new version and installs it if you say yes.
 
 ## What it shows
 
-It has the same pages as the PvP Tracker Plus plugin, in English and Japanese (top right corner).
+You can switch between English and Japanese in the top right corner.
 
 - **Matches:** your match history. Click a match for its scoreboard, timeline, graphs, replay and actions.
 - **Summary, Records, Jobs, Players, Credit:** your stats, filtered by queue, rank, arena, time, job or player.
@@ -39,14 +39,14 @@ The replay shows the match in 3D or 2D, with HP, buffs, limit breaks, medicine k
 
 You can upload your ranked matches to [ccstats.vercel.app](https://ccstats.vercel.app), which has player pages and rankings. ccstats asks once if you want to. You can change it later in the settings (the gear on the Matches tab), under **Website**.
 
-Only matches played with ccstats open are uploaded, since the others don't have exact scores.
+Only matches played with ccstats open are uploaded.
 
 ## Something's missing?
 
 - **No matches:** ACT has to be open during the match. If you use IINACT or moved ACT's logs, choose the folder under **Network logs** in the settings.
 - **"Scores are added up from the log":** ACT or ccstats wasn't open when the match ended. If you run the game as administrator, run both of them as administrator too.
 
-For anything else, [open an issue](https://github.com/Originaljsx/ccstats-app/issues). English and Japanese are both fine.
+For anything else, [open an issue](https://github.com/Originaljsx/ccstats-app/issues).
 
 ## License
 

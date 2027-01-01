@@ -134,7 +134,7 @@ const Sharing = () => {
       <Step>3. Check</Step>
       <div>
         {t(
-          "Save your profile, then press Check. Your ranked matches from Season 12 on will upload and your credit will show on the website. Your characters aren't linked to each other publicly.",
+          "Save your profile, then press Check. Ranked matches you played with ccstats open will upload and your credit will show on the website. Your characters aren't linked to each other publicly.",
         )}
       </div>
       {characters.map((character) => (
@@ -232,7 +232,7 @@ export const ShareQuestion = ({ onShare }: { onShare: () => void }) => {
         )}
         {paragraph(WHAT_IS_SENT)}
         {paragraph(
-          "To verify your character, you'll get a link to put in your Lodestone profile. Matches you already played from Season 12 on upload after that. You can turn this off or delete your data in Settings > Website.",
+          "To verify your character, you'll get a link to put in your Lodestone profile. Matches you already played with ccstats open upload after that. You can turn this off or delete your data in Settings > Website.",
         )}
         <div className="flex gap-2">
           <ImButton
