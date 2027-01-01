@@ -27,6 +27,7 @@
   "1344": {"en": "Heavy", "ja": "ヘヴィ", "icon": 215002, "kind": "buff"},
   "1345": {"en": "Bind", "ja": "バインド", "icon": 215003, "kind": "buff"},
   "1347": {"en": "Silence", "ja": "沈黙", "icon": 215005, "kind": "buff"},
+  "1348": {"en": "Sleep", "ja": "睡眠", "icon": 215013, "kind": ""},
   "1393": {"en": "Dualcast", "ja": "連続魔", "icon": 213406, "kind": ""},
   "1406": {"en": "Chain Stratagem", "ja": "連環計", "icon": 212809, "kind": ""},
   "1415": {"en": "Protect", "ja": "プロテス", "icon": 210405, "kind": ""},
@@ -296,6 +297,7 @@
   "4402": {"en": "Seraphic Illumination", "ja": "セラフィックイルミネーション", "icon": 212847, "kind": ""},
   "4404": {"en": "Nastrond Ready", "ja": "ナーストレンド実行可", "icon": 212589, "kind": ""},
   "4406": {"en": "", "ja": "", "icon": 0, "kind": ""},
+  "4481": {"en": "Stoneskin II", "ja": "ストンラスキン", "icon": 214749, "kind": ""},
   "5355": {"en": "Healing Glyph", "ja": "ヒーリングサークル", "icon": 215119, "kind": "buff"},
   "5531": {"en": "Mountain Buster", "ja": "マウンテンバスター", "icon": 212698, "kind": ""}
 }

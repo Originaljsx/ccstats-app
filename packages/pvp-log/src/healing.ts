@@ -52,15 +52,15 @@ const SACRED_CLAIM_HEAL = 3000;
 const SOLE_SURVIVOR = 1306;
 
 /** 15% each */
-const HEALING_DOWN = new Set([
+export const HEALING_DOWN = new Set([
   SOLE_SURVIVOR,
   3090, // Biolytic
   4111, // Clawed Muse
 ]);
-const HEALING_DOWN_AMOUNT = 0.15;
+export const HEALING_DOWN_AMOUNT = 0.15;
 
 /** Heals affected by the reductions above. */
-const REDUCIBLE = new Set([
+export const REDUCIBLE = new Set([
   RECUPERATE,
   29224, // Cure II
   29225, // Cure III
@@ -86,7 +86,7 @@ const REDUCIBLE = new Set([
 ]);
 
 /** These have their own tick and are reduced the same way. */
-const OWN_TICKS = new Set([
+export const OWN_TICKS = new Set([
   4296, // Catharsis of Corundum
   3111, // Haimatinon
   3104, // Macrocosmos
@@ -95,7 +95,7 @@ const OWN_TICKS = new Set([
 ]);
 
 /** Usual heal per tick. Only matters when a player has more than one. */
-const HOT_TICKS: Readonly<Record<number, number>> = {
+export const HOT_TICKS: Readonly<Record<number, number>> = {
   2038: 4000, // Temperance
   3099: 3000, // Diurnal Benefic
   2862: 6000, // Crest of Time Returned

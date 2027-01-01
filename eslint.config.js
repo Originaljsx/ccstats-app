@@ -5,7 +5,7 @@ import ts from 'typescript-eslint';
 
 export default defineConfig({
   files: ['{packages,app}/**/*.{ts,tsx}'],
-  ignores: ['**/dist/**', '**/test/**'],
+  ignores: ['**/dist/**', '**/test/**', '**/scripts/**'],
   extends: [ts.configs.strictTypeChecked],
   languageOptions: { parserOptions: { projectService: true } },
   plugins: { hooks, sonar },
