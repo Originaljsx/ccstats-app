@@ -1,0 +1,11 @@
+{
+  "name": "pvp-log",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Reads FFXIV PvP matches from ACT's network log",
+  "scripts": {
+    "typecheck": "tsc"
+  },
+  "exports": "./src/index.ts"
+}

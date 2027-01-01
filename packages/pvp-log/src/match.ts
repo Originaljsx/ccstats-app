@@ -1,0 +1,225 @@
+/**
+ * Finds Crystalline Conflict matches in ACT's log and reads everything the log
+ * has about them.
+ */
+import { ActionTracker, type KeyAction, type MitigationStat } from './actions';
+import { arenaOf, type Arena } from './data';
+import { DeathTracker, type Death } from './deaths';
+import { HealTracker, type HealingStat } from './healing';
+import { splitLine, type LogLine } from './line';
+import { ReplayBuilder } from './replay';
+import { ShieldTracker, type ShieldStat } from './shields';
+import { findTeams, type Point } from './teams';
+import { MATCH_END, MATCH_START, isPlayer, type Amounts } from './tracker';
+import type { Replay } from './types';
+import { UseTracker, type AbilityUses } from './uses';
+
+export type TeamName = 'Astra' | 'Umbra';
+
+export type LogPlayer = {
+  /** Entity ID, like "1006007A". The same as in the stats. */
+  id: string;
+  name: string;
+  worldId: number;
+  /** ClassJob ID. */
+  job: number;
+  team: TeamName;
+};
+
+export type PlayerStats = {
+  shields?: ShieldStat;
+  mitigated?: MitigationStat;
+  amplified?: { total: number; by: Amounts };
+  healed?: HealingStat;
+  uses?: AbilityUses;
+};
+
+export type LogMatch = {
+  arena: Arena;
+  custom: boolean;
+  territory: number;
+  /** Epoch ms, on the server's clock. */
+  entered: number;
+  start: number;
+  end: number;
+  /** Missing if the log doesn't say who is playing. */
+  localPlayer?: string;
+  players: LogPlayer[];
+  /** By player ID. */
+  stats: Record<string, PlayerStats>;
+  deaths: Death[];
+  keyActions: KeyAction[];
+  replay: Replay | null;
+};
+
+/** "2026-12-12T01:31:53.3800000-05:00" -> epoch ms */
+export const timeOf = (text: string) =>
+  Date.parse(text.slice(0, 23) + text.slice(27));
+
+type Seen = { name: string; worldId: number; job: number; spawn?: Point };
+
+/**
+ * One visit to an arena. The lines are kept until the match starts, as the
+ * trackers need the time of the start.
+ */
+class Visit {
+  private players = new Map<string, Seen>();
+
+  private waiting: [LogLine, number][] = [];
+
+  private trackers?: ReturnType<typeof createTrackers>;
+
+  private start?: number;
+
+  constructor(
+    private entered: number,
+    private territory: number,
+    private place: NonNullable<ReturnType<typeof arenaOf>>,
+    private localPlayer: string | undefined,
+  ) {}
+
+  add(f: LogLine, t: number): LogMatch | undefined {
+    if (f[0] === '02') this.localPlayer = f[2];
+    if (f[0] === '03') this.joined(f);
+    if (f[0] === '33' && f[3] === MATCH_START && !this.trackers) {
+      this.start = t;
+      this.trackers = createTrackers(t);
+      for (const [line, at] of this.waiting) this.trackers.add(line, at);
+      this.waiting = [];
+    }
+    if (!this.trackers) {
+      this.waiting.push([f, t]);
+      return undefined;
+    }
+    this.trackers.add(f, t);
+    return f[0] === '33' && f[3] === MATCH_END ? this.finish(t) : undefined;
+  }
+
+  private joined(f: LogLine) {
+    if (!isPlayer(f[2])) return;
+    const known = this.players.get(f[2]);
+    const spawn = this.start
+      ? undefined
+      : { x: Number(f[17]), y: Number(f[18]) };
+    this.players.set(f[2], {
+      name: f[3],
+      job: parseInt(f[4], 16),
+      worldId: parseInt(f[7], 16),
+      spawn: known?.spawn ?? spawn,
+    });
+  }
+
+  /** Astra always starts further west. */
+  private teams() {
+    const spawns = new Map<string, Point>();
+    this.players.forEach(({ spawn }, id) => {
+      if (spawn) spawns.set(id, spawn);
+    });
+    const anyone = this.localPlayer ?? [...spawns.keys()][0];
+    const found = findTeams(spawns, anyone);
+    if (!found) return () => 'Astra' as const;
+    const [near, far]: [TeamName, TeamName] =
+      found.ours.x < found.theirs.x ? ['Astra', 'Umbra'] : ['Umbra', 'Astra'];
+    const sizeOfNear = [...found.byId.values()].filter((n) => n === 1).length;
+    const smaller = sizeOfNear < spawns.size - sizeOfNear ? near : far;
+    return (id: string) => {
+      const side = found.byId.get(id);
+      // Joined after the start.
+      if (!side) return smaller;
+      return side === 1 ? near : far;
+    };
+  }
+
+  private finish(end: number): LogMatch | undefined {
+    if (!this.trackers || this.start === undefined) return undefined;
+    const teamOf = this.teams();
+    return {
+      ...this.place,
+      territory: this.territory,
+      entered: this.entered,
+      start: this.start,
+      end,
+      localPlayer: this.localPlayer,
+      players: [...this.players].map(([id, { name, job, worldId }]) => ({
+        id,
+        name,
+        job,
+        worldId,
+        team: teamOf(id),
+      })),
+      ...this.trackers.results(),
+    };
+  }
+}
+
+const createTrackers = (start: number) => {
+  const shields = new ShieldTracker(start);
+  const actions = new ActionTracker(start);
+  const healing = new HealTracker(start);
+  const uses = new UseTracker(start);
+  const deaths = new DeathTracker(start);
+  const replay = new ReplayBuilder(start);
+  shields.onAbsorbed = (owner, hp, t) => actions.absorbed(owner, hp, t);
+  // Actions run before the shields, so a hit sees the statuses from when it
+  // landed.
+  const trackers = [actions, shields, healing, uses, deaths, replay];
+
+  const results = () => {
+    const by = {
+      shields: shields.result(),
+      mitigated: actions.mitigated(),
+      amplified: actions.amplified(),
+      healed: healing.healed(),
+      uses: uses.result(),
+    };
+    const stats: Record<string, PlayerStats> = {};
+    for (const id of new Set(Object.values(by).flatMap(Object.keys))) {
+      stats[id] = {
+        shields: by.shields[id],
+        mitigated: by.mitigated[id],
+        amplified: by.amplified[id],
+        healed: by.healed[id],
+        uses: by.uses[id],
+      };
+    }
+    return {
+      stats,
+      deaths: deaths.result(),
+      keyActions: actions.keyActions(),
+      replay: replay.build(),
+    };
+  };
+  return {
+    add: (f: LogLine, t: number) => trackers.forEach((x) => x.add(f, t)),
+    results,
+  };
+};
+
+/** Feed it the log line by line. It gives back each match when it ends. */
+export class MatchReader {
+  private visit?: Visit;
+
+  private localPlayer?: string;
+
+  /** True from entering an arena until the match ends. */
+  get inMatch() {
+    return this.visit !== undefined;
+  }
+
+  add(line: string): LogMatch | undefined {
+    const zoned = line.startsWith('01|');
+    if (!zoned && !this.visit && !line.startsWith('02|')) return undefined;
+    const f = splitLine(line);
+    const t = timeOf(f[1]);
+    if (Number.isNaN(t)) return undefined;
+    if (f[0] === '02') this.localPlayer = f[2];
+    if (zoned) {
+      const territory = parseInt(f[2], 16);
+      const place = arenaOf(territory);
+      this.visit = place && new Visit(t, territory, place, this.localPlayer);
+    }
+    const match = this.visit?.add(f, t);
+    if (match) this.visit = undefined;
+    return match;
+  }
+}

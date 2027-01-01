@@ -1,0 +1,61 @@
+import { expect, test } from 'vitest';
+import { MatchReader } from '../src/match';
+
+const ts = (s: number) =>
+  new Date(Date.UTC(2026, 11, 12, 6, 0, s))
+    .toISOString()
+    .replace('Z', '0000+00:00');
+const joined = (s: number, id: string, job: string, x: number, y: number) =>
+  `03|${ts(s)}|${id}|Player ${id.slice(-1)}|${job}|64|0000|28|Gilgamesh|0|0|60000|60000|10000|10000|||${x}|${y}|0|0|hash`;
+const command = (s: number, id: string) =>
+  `33|${ts(s)}|80039C65|${id}|12C|00|00|00|hash`;
+const [A, B, C, D] = ['10000001', '10000002', '10000003', '10000004'];
+
+const read = (lines: string[]) => {
+  const reader = new MatchReader();
+  return lines.flatMap((line) => reader.add(line) ?? []);
+};
+
+const MATCH = [
+  `01|${ts(0)}|45C|the Clockwork Castletown|hash`,
+  `02|${ts(0)}|${C}|Player 3|hash`,
+  joined(1, A, '13', -88, -29),
+  joined(1, B, '18', -87, -30),
+  joined(1, C, '29', 86, 30),
+  joined(1, D, '2A', 87, 31),
+  command(30, '40000001'),
+  command(330, '40000002'),
+];
+
+test('reads a match with its players and teams', () => {
+  const [match, ...others] = read(MATCH);
+  expect(others).toEqual([]);
+  expect(match).toMatchObject({
+    arena: 'ClockworkCastleTown',
+    custom: false,
+    territory: 1116,
+    localPlayer: C,
+  });
+  expect(match!.end - match!.start).toBe(300_000);
+  expect(match!.players.map((p) => [p.id, p.job, p.team])).toEqual([
+    [A, 19, 'Astra'],
+    [B, 24, 'Astra'],
+    [C, 41, 'Umbra'],
+    [D, 42, 'Umbra'],
+  ]);
+  expect(match!.players[0]).toMatchObject({ name: 'Player 1', worldId: 0x28 });
+});
+
+test('puts someone who joins late on the smaller team', () => {
+  const late = MATCH.filter((line) => !line.includes(B));
+  late.splice(-1, 0, joined(60, B, '18', 0, 0));
+  const match = read(late)[0]!;
+  expect(match.players.find((p) => p.id === B)?.team).toBe('Astra');
+});
+
+test('skips other places and matches without an end', () => {
+  expect(
+    read([`01|${ts(0)}|81|Limsa Lominsa|hash`, ...MATCH.slice(1)]),
+  ).toEqual([]);
+  expect(read([...MATCH.slice(0, -1), ...MATCH])).toHaveLength(1);
+});
