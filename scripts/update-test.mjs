@@ -5,8 +5,6 @@ import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 
 const [installer, exe] = process.argv.slice(2);
 const setup = readFileSync(installer);
@@ -59,39 +57,24 @@ const app = spawn(exe, {
   env: {
     ...process.env,
     CCSTATS_RELEASES: 'http://127.0.0.1:8123',
-    // The one of the first start can still be in use.
-    WEBVIEW2_USER_DATA_FOLDER: join(tmpdir(), 'ccstats-update-test'),
-    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9222',
   },
 });
-const page = await until('the window', async () => {
-  const pages = await (await fetch('http://127.0.0.1:9222/json')).json();
-  return pages.find((p) => p.type === 'page');
-});
-const socket = new WebSocket(page.webSocketDebuggerUrl);
-await new Promise((open) => socket.addEventListener('open', open));
-const run = (expression) =>
-  new Promise((done) => {
-    socket.addEventListener(
-      'message',
-      ({ data }) => done(JSON.parse(data).result?.result?.value),
-      { once: true },
-    );
-    socket.send(
-      JSON.stringify({
-        id: 1,
-        method: 'Runtime.evaluate',
-        params: { expression },
-      }),
-    );
-  });
-await until('the question', () =>
-  run(`(() => {
-    const button = [...document.querySelectorAll('button')]
-      .find((b) => b.textContent === 'Install Now');
-    button?.click();
-    return Boolean(button);
-  })()`),
+const click = `
+  Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+  $named = New-Object Windows.Automation.PropertyCondition(
+    [Windows.Automation.AutomationElement]::NameProperty, 'Install Now')
+  $window = New-Object Windows.Automation.PropertyCondition(
+    [Windows.Automation.AutomationElement]::ProcessIdProperty, ${app.pid})
+  $root = [Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $window)
+  $button = $root.FindFirst('Descendants', $named)
+  if ($button) {
+    $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    'clicked'
+  }`;
+await until('the question', async () =>
+  execFileSync('powershell', ['-NoProfile', '-Command', click])
+    .toString()
+    .includes('clicked'),
 );
 const [again] = await until('the new app', async () => {
   const ids = (await running()).filter((id) => id !== String(app.pid));
