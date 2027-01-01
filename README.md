@@ -1,5 +1,7 @@
 # ccstats
 
+English | [日本語](README.ja.md)
+
 Match history, stats and replays for Crystalline Conflict in Final Fantasy XIV. It reads the logs of ACT, so you don't need Dalamud.
 
 **[Download ccstats for Windows](https://github.com/Originaljsx/ccstats-app/releases/latest/download/ccstats-setup.exe)**
