@@ -1,6 +1,6 @@
 import type { LogMatch } from 'pvp-log';
 import { expect, test } from 'vitest';
-import { resultsOf, type GameResults } from '../src/data/results';
+import { resultsOf, withKits, type GameResults } from '../src/data/results';
 
 const START = Date.parse('2026-12-31T06:00:00Z');
 const names = ['Alice Aa', 'Bob Bb'];
@@ -33,4 +33,21 @@ test('finds the results, also if the clock is minutes off', () => {
   expect(
     resultsOf(match, [results(460, [500_000, 700_000], 200)]),
   ).toBeUndefined();
+});
+
+test('puts kits where the player was, and only the ones of this match', () => {
+  const pos = [0, 10, 20, 0, 0, 1000, 14, 20, 0, 0];
+  const log = {
+    ...match,
+    arenaLog: { events: [], markers: [], specials: [] },
+    replay: { t0: START, actors: [{ id: '10000001', kind: 'player', pos }] },
+  } as unknown as LogMatch;
+  const kits = [
+    { kit: '10000001', t: START - 9000 },
+    { kit: '10000001', t: START + 500 },
+  ];
+  expect(withKits(log, kits).arenaLog.pickups).toEqual([
+    { player: '10000001', t: START + 500, x: 12, y: 20 },
+  ]);
+  expect(withKits(log, []).arenaLog.pickups).toBeUndefined();
 });

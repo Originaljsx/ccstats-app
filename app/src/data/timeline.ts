@@ -218,7 +218,9 @@ export const buildTimeline = (log: LogMatch): MatchTimeline | undefined => {
       abilities
         .filter((a) => !a.isStatus && a.id === action)
         .reduce((sum, a) => sum + a.casts, 0);
-    const medkits = arenaLog.pickups.filter((p) => p.player === id).length;
+    const medkits = (arenaLog.pickups ?? []).filter(
+      (p) => p.player === id,
+    ).length;
     const rows = rowsOf(abilities);
     if (medkits) {
       rows.push({
@@ -252,7 +254,7 @@ export const buildTimeline = (log: LogMatch): MatchTimeline | undefined => {
       timestamp,
       type: 'SpecialEvent',
     })),
-    pickups: arenaLog.pickups.map(({ t, player, x, y }) => ({
+    pickups: arenaLog.pickups?.map(({ t, player, x, y }) => ({
       timestamp: t,
       player: nameOf(player),
       playerWorld: worldOf(player),

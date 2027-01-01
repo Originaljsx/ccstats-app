@@ -1,7 +1,7 @@
 //! Deucalion's messages: u32 length (itself included), u8 op, u32 channel, data.
 //! https://github.com/ff14wed/deucalion
 
-use crate::bytes::{u16_at, u32_at};
+use crate::bytes::{u16_at, u32_at, u64_at};
 
 const HEADER: usize = 9;
 /// Longer than any game packet. Past this the stream is out of step.
@@ -37,8 +37,12 @@ pub fn handshake(name: &str) -> Vec<u8> {
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Packet {
+    /// Entity ID of whoever it's about.
+    pub source: u32,
     /// The player's own entity ID.
     pub target: u32,
+    /// Epoch ms on the server's clock, like in ACT's log.
+    pub time: u64,
     pub opcode: u16,
     /// From the 16 byte IPC header on.
     pub data: Vec<u8>,
@@ -90,7 +94,9 @@ fn parse(frame: &[u8]) -> Message {
 
 fn packet(data: &[u8]) -> Option<Packet> {
     Some(Packet {
+        source: u32_at(data, 0)?,
         target: u32_at(data, 4)?,
+        time: u64_at(data, 8)?,
         opcode: u16_at(data, ACTORS + 2)?,
         data: data.get(ACTORS..)?.to_vec(),
     })

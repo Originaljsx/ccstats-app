@@ -9,3 +9,7 @@ pub fn u16_at(data: &[u8], at: usize) -> Option<u16> {
 pub fn u32_at(data: &[u8], at: usize) -> Option<u32> {
     array(data, at).map(u32::from_le_bytes)
 }
+
+pub fn u64_at(data: &[u8], at: usize) -> Option<u64> {
+    array(data, at).map(u64::from_le_bytes)
+}

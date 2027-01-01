@@ -1,4 +1,4 @@
-import type { LogMatch } from 'pvp-log';
+import { pickupsAt, type LogMatch } from 'pvp-log';
 
 /** The results screen, as crates/game-data reads it. */
 export type GameRank = {
@@ -36,6 +36,25 @@ export type GameResults = {
     hpRestored: number;
     timeOnCrystal: number;
   }[];
+};
+
+/** Someone took a medicine kit. */
+export type GameKit = {
+  /** Their entity ID. */
+  kit: string;
+  /** Epoch ms on the server's clock, like in the log. */
+  t: number;
+};
+
+/** The game says who took a kit, and the log only if OverlayPlugin is there. */
+export const withKits = (log: LogMatch, kits: GameKit[]): LogMatch => {
+  const taken = kits
+    .filter(({ t }) => t >= log.start && t <= log.end)
+    .map(({ t, kit }) => ({ t, player: kit }));
+  const pickups = pickupsAt(log.replay, taken);
+  // The app can have been opened in the middle of it.
+  if (pickups.length <= (log.arenaLog.pickups?.length ?? 0)) return log;
+  return { ...log, arenaLog: { ...log.arenaLog, pickups } };
 };
 
 /** The PC's clock can be minutes off from the log's. */

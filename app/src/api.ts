@@ -7,7 +7,12 @@ import {
   READER_VERSION,
   type Details,
 } from './data/build';
-import { resultsOf, type GameResults } from './data/results';
+import {
+  resultsOf,
+  withKits,
+  type GameKit,
+  type GameResults,
+} from './data/results';
 import { buildStats } from './data/stats';
 import { trust, parseJson } from './trust';
 import type { Match, MatchStats } from './types';
@@ -81,6 +86,7 @@ const getMatches = () => {
 };
 
 const results: GameResults[] = [];
+const kits: GameKit[] = [];
 
 /** One at a time, so that none is lost. */
 let saving: Promise<unknown> = Promise.resolve();
@@ -126,8 +132,9 @@ export const api = {
     listeners.add(listener);
     return () => void listeners.delete(listener);
   },
-  saveMatch: (log: LogMatch) =>
+  saveMatch: (seen: LogMatch) =>
     save(async () => {
+      const log = withKits(seen, kits);
       const match = buildMatch(log, resultsOf(log, results));
       await addMatches([{ match, details: await packDetails(log) }]);
     }),
@@ -190,9 +197,14 @@ export const api = {
   /** The next lines. Waits a second if there aren't any. */
   readLogs: async () =>
     trust<{ file: string | null; text: string }>(await invoke('read_logs')),
+  /** Keeps what the game says, and calls back for the results screen. */
   watchResults: (onResults: () => void) =>
     invoke('watch_results', {
-      onResults: new Channel<GameResults>((seen) => {
+      onResults: new Channel<GameResults | GameKit>((seen) => {
+        if ('kit' in seen) {
+          kits.push(seen);
+          return;
+        }
         results.push(seen);
         onResults();
       }),

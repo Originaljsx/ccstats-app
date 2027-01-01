@@ -70,7 +70,8 @@ export type KitPickup = { t: number; player: string; x: number; y: number };
 export type ArenaLog = {
   events: ArenaEvent[];
   markers: ArenaMarker[];
-  pickups: KitPickup[];
+  /** Missing without OverlayPlugin, which has the kits. */
+  pickups?: KitPickup[];
   /** When the arena's countdown ran out. */
   specials: number[];
 };
@@ -198,6 +199,8 @@ export class ArenaTracker extends MatchTracker {
 
   private last = 0;
 
+  private hasObjects = false;
+
   protected clear() {
     this.events = [];
     this.markers = [];
@@ -271,6 +274,7 @@ export class ArenaTracker extends MatchTracker {
   }
 
   private memory(f: LogLine, t: number) {
+    this.hasObjects = true;
     const id = f[3];
     if (f[2] === 'Remove') {
       this.left(id, t);
@@ -400,6 +404,25 @@ export class ArenaTracker extends MatchTracker {
     }
   }
 
+  private pickups(near: ReturnType<typeof nearby>) {
+    return this.kits.flatMap((kit): KitPickup[] => {
+      if (kit.gone === undefined) return [];
+      const next = this.kits.find(
+        (k) => k.x === kit.x && k.y === kit.y && k.from > kit.from,
+      );
+      const t = next ? next.from - KIT_MS : kit.gone - KIT_TAKEN_MS;
+      const taker = near(kit, t, KIT_REACH)
+        .map((n) => ({
+          ...n,
+          far: n.far - (wasHealed(n.actor, n.rel) ? KIT_REACH : 0),
+        }))
+        .sort((a, b) => a.far - b.far)[0];
+      return taker
+        ? [{ t, player: taker.actor.id, x: taker.x, y: taker.y }]
+        : [];
+    });
+  }
+
   /** The log doesn't say who took something, so it's who was there. */
   result(replay: Replay | null): ArenaLog {
     const near = nearby(replay);
@@ -412,22 +435,7 @@ export class ArenaTracker extends MatchTracker {
     return {
       events: this.events,
       markers,
-      pickups: this.kits.flatMap((kit): KitPickup[] => {
-        if (kit.gone === undefined) return [];
-        const next = this.kits.find(
-          (k) => k.x === kit.x && k.y === kit.y && k.from > kit.from,
-        );
-        const t = next ? next.from - KIT_MS : kit.gone - KIT_TAKEN_MS;
-        const taker = near(kit, t, KIT_REACH)
-          .map((n) => ({
-            ...n,
-            far: n.far - (wasHealed(n.actor, n.rel) ? KIT_REACH : 0),
-          }))
-          .sort((a, b) => a.far - b.far)[0];
-        return taker
-          ? [{ t, player: taker.actor.id, x: taker.x, y: taker.y }]
-          : [];
-      }),
+      ...(this.hasObjects && { pickups: this.pickups(near) }),
       specials: this.events.flatMap(({ kind, t }) => {
         const after = AFTER_COUNTDOWN[kind];
         return after === undefined ? [] : [t - after];
@@ -446,6 +454,17 @@ const placeAt = ({ pos }: ReplayActor, t: number): Place | undefined => {
   const k = isNext ? (t - from) / (to - from) : 0;
   return { x: x + (toX - x) * k, y: y + (toY - y) * k };
 };
+
+/** Adds where it was. */
+export const pickupsAt = (
+  replay: Replay | null,
+  taken: { t: number; player: string }[],
+) =>
+  taken.flatMap(({ t, player }): KitPickup[] => {
+    const actor = replay?.actors.find(({ id }) => id === player);
+    const at = actor && placeAt(actor, t - (replay?.t0 ?? 0));
+    return at ? [{ t, player, ...at }] : [];
+  });
 
 /** A kit heals 30,000, or as much as is missing. */
 const wasHealed = ({ vit }: ReplayActor, t: number) => {
