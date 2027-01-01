@@ -1,4 +1,5 @@
 export * from './actions';
+export * from './arena';
 export * from './crystal';
 export * from './data';
 export * from './deaths';

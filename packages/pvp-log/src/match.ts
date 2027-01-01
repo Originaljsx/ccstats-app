@@ -3,6 +3,7 @@
  * has about them.
  */
 import { ActionTracker, type KeyAction, type MitigationStat } from './actions';
+import { ArenaTracker, type ArenaLog } from './arena';
 import { arenaOf, type Arena } from './data';
 import { DeathTracker, type Death } from './deaths';
 import { HealTracker, type HealingStat } from './healing';
@@ -53,6 +54,7 @@ export type LogMatch = {
   stats: Record<string, PlayerStats>;
   deaths: Death[];
   keyActions: KeyAction[];
+  arenaLog: ArenaLog;
   replay: Replay | null;
 };
 
@@ -163,11 +165,21 @@ const createTrackers = (start: number) => {
   const uses = new UseTracker(start);
   const totals = new TotalsTracker(start);
   const deaths = new DeathTracker(start);
+  const arena = new ArenaTracker(start);
   const replay = new ReplayBuilder(start);
   shields.onAbsorbed = (owner, hp, t) => actions.absorbed(owner, hp, t);
   // Actions run before the shields, so a hit sees the statuses from when it
   // landed.
-  const trackers = [actions, shields, healing, uses, totals, deaths, replay];
+  const trackers = [
+    actions,
+    shields,
+    healing,
+    uses,
+    totals,
+    deaths,
+    arena,
+    replay,
+  ];
 
   const results = () => {
     const by = {
@@ -194,11 +206,13 @@ const createTrackers = (start: number) => {
         abilities,
       };
     }
+    const built = replay.build();
     return {
       stats,
       deaths: deaths.result(),
       keyActions: actions.keyActions(),
-      replay: replay.build(),
+      arenaLog: arena.result(built),
+      replay: built,
     };
   };
   return {

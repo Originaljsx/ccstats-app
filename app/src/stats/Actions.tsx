@@ -302,7 +302,10 @@ const unknownOf = (
   actions: ActionSummary[],
 ): ActionSummary => {
   const left = (all: number | undefined, key: 'damage' | 'heal') =>
-    (all ?? 0) - actions.reduce((sum, action) => sum + action[key], 0);
+    (all ?? 0) -
+    actions
+      .filter((action) => !action.isMedkit)
+      .reduce((sum, action) => sum + action[key], 0);
   return {
     ...noSums(),
     id: 0,

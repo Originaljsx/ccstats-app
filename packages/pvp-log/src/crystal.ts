@@ -135,11 +135,8 @@ const rowReader = (flat: number[], size: number) => {
   };
 };
 
-/**
- * Seconds each player was on the crystal, by player ID. Usually within a few seconds of the results screen.
- */
-export const timeOnCrystal = (replay: Replay) => {
-  const { start = 0, end = replay.length } = replay;
+/** Who is alive and on the crystal, at times that only go up. */
+const onCrystal = (replay: Replay) => {
   const crystal = rowReader(crystalOf(replay), 5);
   const readers = replay.actors
     .filter(({ id }) => isPlayer(id))
@@ -148,15 +145,74 @@ export const timeOnCrystal = (replay: Replay) => {
       place: rowReader(pos, 5),
       state: rowReader(vit, 4),
     }));
-  const steps = new Map(readers.map(({ id }) => [id, 0]));
-  for (let t = start + UNCHAINED_MS; t < end; t += STEP_MS) {
+  return (t: number) => {
     const [x, y] = [crystal(t, 1), crystal(t, 2)];
-    for (const { id, place, state } of readers) {
-      const isNear = Math.hypot(place(t, 1) - x, place(t, 2) - y) < REACH;
-      if (isNear && state(t, 1) > 0) steps.set(id, (steps.get(id) ?? 0) + 1);
-    }
-  }
+    return readers
+      .filter(
+        ({ place, state }) =>
+          Math.hypot(place(t, 1) - x, place(t, 2) - y) < REACH &&
+          state(t, 1) > 0,
+      )
+      .map(({ id }) => id);
+  };
+};
+
+/**
+ * Seconds each player was on the crystal, by player ID. Usually within a few seconds of the results screen.
+ */
+export const timeOnCrystal = (replay: Replay) => {
+  const { start = 0, end = replay.length } = replay;
+  const at = onCrystal(replay);
+  const steps = new Map(
+    replay.actors.flatMap(({ id }) => (isPlayer(id) ? [[id, 0]] : [])),
+  );
+  for (let t = start + UNCHAINED_MS; t < end; t += STEP_MS)
+    for (const id of at(t)) steps.set(id, (steps.get(id) ?? 0) + 1);
   return new Map(
     [...steps].map(([id, n]) => [id, Math.round((n * STEP_MS) / 1000)]),
   );
+};
+
+const CHECKPOINT = 50;
+const AT_CHECKPOINT = 0.06;
+/**
+ * Percent of the checkpoint a second, by how many more players a team has on
+ * the crystal. From matches on ccstats.
+ */
+const breachRate = (ahead: number) => (ahead > 0 ? 5 + 1.25 * (ahead - 1) : 0);
+
+/**
+ * How far a team is with the checkpoint, in percent. The log only has the
+ * moment it breaks, when the crystal moves on. The rest is worked out from who
+ * was on the crystal. `sign` is 1 for Astra and -1 for Umbra.
+ */
+export const checkpointProgress = (
+  arena: Arena,
+  replay: Replay,
+  sign: 1 | -1,
+  isOurs: (id: string) => boolean,
+) => {
+  const moves = crystalProgress(arena, replay).map(({ t, p }) => ({
+    t: t - replay.t0,
+    p: p * sign,
+  }));
+  const broken = moves.find(({ p }) => p > CHECKPOINT + AT_CHECKPOINT)?.t;
+  const at = onCrystal(replay);
+  const points: ProgressPoint[] = [];
+  let done = 0;
+  let next = 0;
+  const end = broken ?? replay.end ?? replay.length;
+  const first = moves.find(({ p }) => p >= CHECKPOINT - AT_CHECKPOINT)?.t;
+  for (let t = first ?? end; t < end; t += STEP_MS) {
+    while ((moves[next + 1]?.t ?? Infinity) <= t) next += 1;
+    if (Math.abs((moves[next]?.p ?? 0) - CHECKPOINT) > AT_CHECKPOINT) continue;
+    const there = at(t);
+    const ours = there.filter(isOurs).length;
+    const rate = breachRate(2 * ours - there.length);
+    if (!rate || done >= 99) continue;
+    done = Math.min(99, done + (rate * STEP_MS) / 1000);
+    points.push({ t: replay.t0 + t, p: done });
+  }
+  if (broken !== undefined) points.push({ t: replay.t0 + broken, p: 100 });
+  return points;
 };

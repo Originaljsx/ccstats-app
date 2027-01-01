@@ -133,8 +133,7 @@ export type KeyCasts = {
   purify: number;
   elixir: number;
   sprint: number;
-  /** Missing if it was made from the log, which doesn't have them. */
-  medkits?: number;
+  medkits: number;
   limitBreaks: number;
 };
 

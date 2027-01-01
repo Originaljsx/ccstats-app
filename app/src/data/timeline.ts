@@ -1,12 +1,15 @@
 /** The timeline the plugin keeps, made from the log. */
 import {
+  checkpointProgress,
   crystalProgress,
   LIMIT_BREAKS,
   WORLDS,
   type LogMatch,
   type Replay,
   type ReplayEvent,
+  type TeamName,
 } from 'pvp-log';
+import { noSums } from '../stats/actionSets';
 import type {
   ActionSummary,
   Kill,
@@ -17,6 +20,8 @@ import type {
 } from '../types';
 
 const IMPACT_MS = 8000;
+/** What the game says a medicine kit heals, also at full health. */
+const KIT_HEAL = 30_000;
 /** Their second hit is an action of its own. */
 const SECOND_HIT: Partial<Record<number, number>> = {
   29498: 29499, // Sky Shatter
@@ -93,12 +98,13 @@ const thin = (points: ProgressPoint[]) => {
 };
 
 export const buildTimeline = (log: LogMatch): MatchTimeline | undefined => {
-  const { replay, arena, players, stats, deaths } = log;
+  const { replay, arena, players, stats, deaths, arenaLog } = log;
   if (!replay) return undefined;
   const { t0, actors } = replay;
   const byId = new Map(players.map((p) => [p.id, p]));
   const playerAt = (index: number) => byId.get(actors[index]?.id ?? '');
   const indexOf = (id: string) => actors.findIndex((a) => a.id === id);
+  const nameOf = (id: string) => byId.get(id)?.name ?? '';
   const worldOf = (id: string) => WORLDS[byId.get(id)?.worldId ?? 0] ?? '';
 
   const used = replay.events.filter((e): e is Used => e.k === 'a');
@@ -164,6 +170,15 @@ export const buildTimeline = (log: LogMatch): MatchTimeline | undefined => {
   });
 
   const moved = crystalProgress(arena, replay).filter(({ t }) => t <= log.end);
+  const checkpoint = (team: TeamName) =>
+    checkpointProgress(
+      arena,
+      replay,
+      team === 'Astra' ? 1 : -1,
+      (id) => byId.get(id)?.team === team,
+    )
+      .filter(({ t }) => t <= log.end)
+      .map(({ t, p }) => ({ t, p: Math.round(p) }));
   const actions: Record<string, ActionSummary[]> = {};
   const keyCasts: MatchTimeline['keyCasts'] = {};
   for (const { id, name } of players) {
@@ -173,16 +188,31 @@ export const buildTimeline = (log: LogMatch): MatchTimeline | undefined => {
       abilities
         .filter((a) => !a.isStatus && a.id === action)
         .reduce((sum, a) => sum + a.casts, 0);
-    actions[alias] = abilities.map((ability) => ({
-      ...ability,
-      on: Object.fromEntries(
-        Object.entries(ability.on).map(([on, sums]) => [
-          `${byId.get(on)?.name ?? ''} ${worldOf(on)}`,
-          sums,
-        ]),
-      ),
-    }));
+    const medkits = arenaLog.pickups.filter((p) => p.player === id).length;
+    const rows = abilities.map(
+      (ability): ActionSummary => ({
+        ...ability,
+        on: Object.fromEntries(
+          Object.entries(ability.on).map(([on, sums]) => [
+            `${byId.get(on)?.name ?? ''} ${worldOf(on)}`,
+            sums,
+          ]),
+        ),
+      }),
+    );
+    if (medkits) {
+      rows.push({
+        ...noSums(),
+        id: 0,
+        isMedkit: true,
+        casts: medkits,
+        heal: medkits * KIT_HEAL,
+        on: {},
+      });
+    }
+    actions[alias] = rows;
     keyCasts[alias] = {
+      medkits,
       recuperate: casts(KEY_CASTS.recuperate),
       guard: casts(KEY_CASTS.guard),
       purify: casts(KEY_CASTS.purify),
@@ -195,13 +225,33 @@ export const buildTimeline = (log: LogMatch): MatchTimeline | undefined => {
   return {
     limitBreaks,
     kills,
-    mapEvents: [],
+    mapEvents: arenaLog.specials.map((timestamp) => ({
+      timestamp,
+      type: 'SpecialEvent',
+    })),
+    pickups: arenaLog.pickups.map(({ t, player, x, y }) => ({
+      timestamp: t,
+      player: nameOf(player),
+      playerWorld: worldOf(player),
+      x,
+      z: y,
+    })),
+    arenaEvents: arenaLog.events.map(({ t, players: on, ...event }) => ({
+      ...event,
+      timestamp: t,
+      players: on.map(nameOf),
+    })),
+    markers: arenaLog.markers.map(({ y, player, ...marker }) => ({
+      ...marker,
+      z: y,
+      ...(player && { player: nameOf(player) }),
+    })),
     crystalPosition: thin(moved),
     teamProgress: {
       Astra: thin(furthest(moved, 1)),
       Umbra: thin(furthest(moved, -1)),
     },
-    teamMidProgress: {},
+    teamMidProgress: { Astra: checkpoint('Astra'), Umbra: checkpoint('Umbra') },
     keyCasts,
     actions,
   };
