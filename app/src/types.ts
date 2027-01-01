@@ -138,19 +138,27 @@ export type KeyCasts = {
   limitBreaks: number;
 };
 
-export type ActionSummary = {
+export type ActionSums = {
+  targets: number;
+  damage: number;
+  heal: number;
+  mpDrain: number;
+  mpGain: number;
+  statusHits: number;
+  statusMisses: number;
+};
+
+export type ActionSummary = ActionSums & {
   id: number;
   isStatus?: boolean;
   isMedkit?: boolean;
   /** Index in actionSets. */
   set?: number;
+  /** What the actions leave of the scoreboard's damage and healing. */
+  isUnknown?: boolean;
   casts: number;
-  targets: number;
-  impacts: number;
-  damage: number;
-  heal: number;
-  statusHits: number;
-  statusMisses: number;
+  /** By "Name World". */
+  on: Record<string, ActionSums & { uses?: number }>;
 };
 
 export type PlayerDeath = {

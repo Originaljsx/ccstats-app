@@ -3,7 +3,7 @@
  * ActionSet.cs in the plugin.
  */
 import { t } from '../lang';
-import type { ActionSummary } from '../types';
+import type { ActionSummary, ActionSums } from '../types';
 
 type ActionSet = { name: string; icon: number; parts: number[] };
 
@@ -95,19 +95,31 @@ const setOf = new Map(
   actionSets.flatMap(({ parts }, set) => parts.map((id) => [id, set])),
 );
 
-const SUMS = [
-  'impacts',
-  'damage',
-  'heal',
-  'statusHits',
-  'statusMisses',
-] as const;
+export const noSums = (): ActionSums => ({
+  targets: 0,
+  damage: 0,
+  heal: 0,
+  mpDrain: 0,
+  mpGain: 0,
+  statusHits: 0,
+  statusMisses: 0,
+});
+
+const addSums = (to: ActionSums, from: ActionSums, countHits: boolean) => {
+  if (countHits) to.targets += from.targets;
+  to.damage += from.damage;
+  to.heal += from.heal;
+  to.mpDrain += from.mpDrain;
+  to.mpGain += from.mpGain;
+  to.statusHits += from.statusHits;
+  to.statusMisses += from.statusMisses;
+};
 
 export const combineActions = (actions: ActionSummary[]) => {
   const combined = new Map<string, ActionSummary>();
   for (const action of actions) {
     const id = action.isStatus ? -action.id : action.id;
-    const set = action.isMedkit ? undefined : setOf.get(id);
+    const set = action.isMedkit || action.isUnknown ? undefined : setOf.get(id);
     if (set === undefined) {
       combined.set(actionKey(action), action);
       continue;
@@ -116,23 +128,31 @@ export const combineActions = (actions: ActionSummary[]) => {
       id: set,
       set,
       casts: 0,
-      targets: 0,
-      impacts: 0,
-      damage: 0,
-      heal: 0,
-      statusHits: 0,
-      statusMisses: 0,
+      on: {},
+      ...noSums(),
     };
     combined.set(`set${set}`, sum);
     if (!NO_CASTS.has(id)) sum.casts += action.casts;
-    if (!NO_HITS.has(id)) sum.targets += action.targets;
-    for (const key of SUMS) sum[key] += action[key];
+    const countHits = !NO_HITS.has(id);
+    addSums(sum, action, countHits);
+    for (const [name, theirs] of Object.entries(action.on)) {
+      const on = (sum.on[name] ??= { ...noSums(), uses: 0 });
+      addSums(on, theirs, countHits);
+      on.uses = (on.uses ?? 0) + (theirs.targets || action.casts);
+    }
   }
   return [...combined.values()];
 };
 
-export const actionKey = ({ id, set, isStatus, isMedkit }: ActionSummary) => {
+export const actionKey = ({
+  id,
+  set,
+  isStatus,
+  isMedkit,
+  isUnknown,
+}: ActionSummary) => {
   if (set !== undefined) return `set${set}`;
   if (isStatus) return `status${id}`;
+  if (isUnknown) return 'unknown';
   return isMedkit ? 'medkit' : `action${id}`;
 };

@@ -13,7 +13,6 @@ import {
 import { HelpMarker, Hover, Lines, Separator } from './imgui';
 import {
   arenaName,
-  CC,
   colorScale,
   getJob,
   jobName,
@@ -24,6 +23,7 @@ import {
   winDiffColor,
 } from './match';
 import { perMinute, RANGES } from './ranges';
+import { getSettings } from './settings';
 
 const Section = ({
   title,
@@ -37,35 +37,44 @@ const Section = ({
   <>
     <Separator />
     <div className="flex gap-1.5">
-      <span style={{ color: CC.yellow }}>{t(title)}:</span>
+      <span style={{ color: getSettings().colors.header }}>{t(title)}:</span>
       {help && <HelpMarker text={help} />}
     </div>
     {children}
   </>
 );
 
-type Column<T> = [header: string, render: (row: T) => ReactNode];
+type Column<T> = [
+  header: string,
+  render: (row: T) => ReactNode,
+  /** Right if not set. */
+  align?: string,
+];
 
 /** Without rows, nothing is shown. */
 const Table = <T extends { name?: string | undefined }>({
   title,
   rows,
   columns,
+  nameWidth = 305,
 }: {
   title: string;
   rows: T[];
   columns: Column<T>[];
+  nameWidth?: number;
 }) =>
   rows.length > 0 && (
     <Section title={title}>
       <table className="im-table mb-1">
         <thead>
           <tr>
-            {columns.map(([header], i) => (
+            {columns.map(([header, , align = '!text-right']) => (
               <th
                 key={header}
-                className={i ? '!text-right' : ''}
-                style={{ minWidth: i ? 60 : 250 }}
+                className={align}
+                style={{
+                  width: header === 'Name' ? nameWidth : 63,
+                }}
               >
                 <Lines text={t(header)} />
               </th>
@@ -75,8 +84,8 @@ const Table = <T extends { name?: string | undefined }>({
         <tbody>
           {rows.map((row) => (
             <tr key={row.name}>
-              {columns.map(([header, render], i) => (
-                <td key={header} className={i ? 'im-num' : ''}>
+              {columns.map(([header, render, align = 'im-num']) => (
+                <td key={header} className={align}>
                   {render(row)}
                 </td>
               ))}
@@ -104,7 +113,7 @@ const WIN_RATE: Column<Tally> = [
 type NamedTally = Tally & { name: string };
 
 const JOB_COLUMNS: Column<NamedTally>[] = [
-  ['Name', ({ name }) => jobName(name)],
+  ['Name', ({ name }) => jobName(name), 'text-left'],
   [
     'Role',
     ({ name }) => (
@@ -112,13 +121,14 @@ const JOB_COLUMNS: Column<NamedTally>[] = [
         {t(getJob(name)?.role ?? '')}
       </span>
     ),
+    'text-left',
   ],
   ...matchesAndWins,
   WIN_RATE,
 ];
 
 const ARENA_COLUMNS: Column<NamedTally>[] = [
-  ['Name', ({ name }) => arenaName(name)],
+  ['Name', ({ name }) => arenaName(name), 'text-left'],
   ...matchesAndWins,
   WIN_RATE,
 ];
@@ -126,10 +136,11 @@ const ARENA_COLUMNS: Column<NamedTally>[] = [
 const PLAYER_COLUMNS: Column<
   ReturnType<typeof computeSummary>['teammates'][number]
 >[] = [
-  ['Name', ({ name, world }) => <Hover tip={world}>{name}</Hover>],
+  ['Name', ({ name, world }) => <Hover tip={world}>{name}</Hover>, 'text-left'],
   [
     'Favored\nJob',
     ({ job }) => <span style={{ color: jobColor(job) }}>{job}</span>,
+    '!text-center',
   ],
   ...matchesAndWins,
   [
@@ -254,7 +265,12 @@ const Summary = ({ matches }: { matches: Match[] }) => {
       </table>
       <Table title="Jobs Played" rows={s.localJobs} columns={JOB_COLUMNS} />
       {s.local.boards > 0 && <Performance stats={s.local} />}
-      <Table title="Arenas" rows={s.arenas} columns={ARENA_COLUMNS} />
+      <Table
+        title="Arenas"
+        rows={s.arenas}
+        columns={ARENA_COLUMNS}
+        nameWidth={368}
+      />
       <Table
         title="Teammates' Jobs Played"
         rows={s.teammateJobs}

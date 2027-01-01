@@ -1,11 +1,18 @@
 import { t } from '../lang';
-import type { ActionSummary, KeyCasts } from '../types';
+import type {
+  ActionSums,
+  ActionSummary,
+  KeyCasts,
+  Match,
+  MatchPlayer,
+} from '../types';
 import type { ReactNode } from 'react';
-import { actionKey, actionSets, combineActions } from './actionSets';
+import { actionKey, actionSets, combineActions, noSums } from './actionSets';
 import { actionName, GUARD, PlayerTag } from './describe';
 import { getStatus, iconUrl } from './gameData';
 import {
   ActionIcon,
+  HelpMarker,
   Hover,
   ImCheckbox,
   ImCombo,
@@ -15,8 +22,9 @@ import {
   StatusIcon,
   type ImColumn,
 } from './imgui';
-import { aliasOf, CC, num, pct, TEAMS } from './match';
+import { aliasOf, findPlayer, num, pct, TEAMS } from './match';
 import { sortedTeam } from './MatchHeader';
+import { getSettings, useSettings } from './settings';
 import type { TabProps } from './view';
 
 export const KEY_ACTIONS: [id: number, key: keyof KeyCasts][] = [
@@ -31,7 +39,7 @@ const RADIANT_AEGIS = 29670;
 const PER_GUARD_NOTE =
   'Average damage prevented by each Guard, including unused ones.\n\n' +
   'Calculated per hit from the damage that got through. Direct hits only, no ' +
-  'damage over time. From the log.';
+  'damage over time.';
 const WASTED_NOTE =
   "The Warden's Paean: didn't remove or block anything.\n" +
   'Radiant Aegis: the barrier ran out before it was used up.';
@@ -41,6 +49,15 @@ const ABSORBED_NOTE =
     'Radiant Aegis: average damage absorbed by the barrier, without the 25% ' +
       'damage reduction.',
   );
+
+const UNKNOWN_NOTE =
+  'This is calculated from discrepancies from the scoreboard and will includes DoTs, HoTs, reflected damage (e.g. Chiten), actions that land after the scoreboard calculates, sources of damage/healing that the server does not tell the client about and data missing from incomplete match recordings.\n\n' +
+  'RESEARCH NOTES: \n' +
+  '* Sacred Claim heals are attributed to the targeted players on the scoreboard. \n' +
+  '* HoTs and DoTs will only be counted if the source player is alive. \n' +
+  '* Medkits are not counted.\n' +
+  '* Sole Survivor is not counted. Also will count twice per proc for HP and MP gain.\n' +
+  '* Everlasting Flight heal will not have a source if the SMN dies before it expires.';
 
 const NameWithIcon = ({
   icon,
@@ -92,8 +109,15 @@ const SummaryName = ({ row }: { row: ActionSummary }) => {
         icon={<img src={iconUrl(set.icon)} alt="" width={24} height={24} />}
         name={t(set.name)}
         tip={parts}
-        color={CC.yellow}
+        color={getSettings().colors.header}
       />
+    );
+  }
+  if (row.isUnknown) {
+    return (
+      <span>
+        {t('UNKNOWN')} <HelpMarker text={UNKNOWN_NOTE} />
+      </span>
     );
   }
   if (row.isMedkit) {
@@ -106,7 +130,35 @@ const SummaryName = ({ row }: { row: ActionSummary }) => {
   );
 };
 
-type Column = ImColumn<ActionSummary>;
+/** What an action did to each player it has a number for. */
+const PerTarget = ({
+  match,
+  row,
+  value,
+}: {
+  match: Match;
+  row: ActionSummary;
+  /** Undefined to leave them out. */
+  value: (on: Target) => string | undefined;
+}) =>
+  Object.entries(row.on).map(([name, sums]) => {
+    const text = value({
+      ...sums,
+      uses: sums.uses ?? (sums.targets || row.casts),
+    });
+    return (
+      text !== undefined && (
+        <div key={name} className="flex justify-between gap-4">
+          <PlayerTag match={match} name={name} />
+          <span>{text}</span>
+        </div>
+      )
+    );
+  });
+
+type Target = ActionSums & { uses: number };
+type Row = { action: ActionSummary; match: Match };
+type Column = ImColumn<Row>;
 
 const column = (
   id: string,
@@ -114,25 +166,79 @@ const column = (
   /** Undefined if it doesn't apply. */
   value: (row: ActionSummary) => number | undefined,
   format: (value: number) => string = num,
+  on?: (on: Target, row: ActionSummary) => number | undefined,
 ): Column => ({
   id,
   header,
   width: 65,
-  sort: (row) => value(row) ?? -1,
-  render: (row) => {
-    const v = value(row);
-    return v === undefined ? '' : format(v);
+  sort: ({ action }) => value(action) ?? -1,
+  render: ({ action, match }) => {
+    const v = value(action);
+    if (v === undefined) return '';
+    const isPlain = !on || action.isUnknown || action.isMedkit;
+    return (
+      <Hover
+        block
+        tip={
+          !isPlain && (
+            <PerTarget
+              match={match}
+              row={action}
+              value={(target) => {
+                const theirs = on(target, action);
+                return theirs === undefined ? undefined : format(theirs);
+              }}
+            />
+          )
+        }
+      >
+        {format(v)}
+      </Hover>
+    );
   },
 });
 
-const hits = (row: ActionSummary, key: 'targets' | 'damage') =>
-  row.isMedkit ? undefined : row[key];
+const isNormal = ({ isMedkit, isUnknown }: ActionSummary) =>
+  !isMedkit && !isUnknown;
 
-const perCast = (row: ActionSummary, amount: number | undefined) =>
-  row.casts && amount !== undefined ? amount / row.casts : undefined;
+/** A total and its average per use. */
+const sumColumns = (
+  key: 'damage' | 'heal' | 'mpDrain' | 'mpGain',
+  label: string,
+  hasTotal: (row: ActionSummary) => boolean,
+  hasAverage = hasTotal,
+): Column[] => [
+  column(
+    key,
+    `Total\n${label}`,
+    (row) => (hasTotal(row) ? row[key] : undefined),
+    num,
+    (on) => on[key] || undefined,
+  ),
+  column(
+    `${key}PerCast`,
+    `Average\n${label}`,
+    (row) => (hasAverage(row) && row.casts ? row[key] / row.casts : undefined),
+    num,
+    (on) => (on[key] ? on[key] / on.uses : undefined),
+  ),
+];
 
-const statusTries = ({ statusHits, statusMisses }: ActionSummary) =>
-  statusHits + statusMisses;
+const statusRate = ({ statusHits, statusMisses }: ActionSums) =>
+  statusHits + statusMisses
+    ? statusHits / (statusHits + statusMisses)
+    : undefined;
+
+const hidden = (columns: Column[]) =>
+  columns.map((c) => ({ ...c, optional: true }));
+
+/** In the plugin's order: actions, statuses, sets, unknown, medkits. */
+const orderOf = ({ id, set, isStatus, isUnknown, isMedkit }: ActionSummary) => {
+  if (set !== undefined) return 2_000_000 + set;
+  if (isMedkit) return 3_000_001;
+  if (isUnknown) return 3_000_000;
+  return isStatus ? 1_000_000 + id : id;
+};
 
 const COLUMNS: Column[] = [
   {
@@ -142,36 +248,71 @@ const COLUMNS: Column[] = [
     width: 200,
     fixed: true,
     stretch: true,
-    sort: (row) => row.id,
-    render: (row) => <SummaryName row={row} />,
+    sort: ({ action }) => orderOf(action),
+    render: ({ action }) => <SummaryName row={action} />,
   },
-  { ...column('casts', 'Casts', (row) => row.casts), width: 52 },
-  column('targets', 'Total\nHits', (row) => hits(row, 'targets')),
+  {
+    ...column('casts', 'Casts', (row) =>
+      row.isUnknown ? undefined : row.casts,
+    ),
+    width: 52,
+  },
+  column(
+    'targets',
+    'Total\nHits',
+    (row) => (isNormal(row) ? row.targets : undefined),
+    num,
+    (on) => on.targets || undefined,
+  ),
   column(
     'avgTargets',
     'Average\nHits',
-    (row) => perCast(row, hits(row, 'targets')),
+    (row) => (isNormal(row) && row.casts ? row.targets / row.casts : undefined),
     (v) => num(v, 1),
+    (on, row) => (on.targets ? on.targets / row.casts : undefined),
   ),
-  column('damage', 'Total\nDamage', (row) => hits(row, 'damage')),
-  column('avgDamage', 'Average\nDamage', (row) =>
-    perCast(row, hits(row, 'damage')),
+  ...sumColumns('damage', 'Damage', (row) => !row.isMedkit, isNormal),
+  ...sumColumns(
+    'heal',
+    'Heal',
+    () => true,
+    (row) => !row.isUnknown,
   ),
-  column('heal', 'Total\nHeal', (row) => row.heal),
-  column('avgHeal', 'Average\nHeal', (row) => perCast(row, row.heal)),
-  column('statusHits', 'Status\nHits', (row) =>
-    row.isMedkit || row.isStatus ? undefined : row.statusHits,
+  ...hidden(sumColumns('mpDrain', 'MP Drain', isNormal)),
+  ...hidden(sumColumns('mpGain', 'MP Gain', isNormal)),
+  column(
+    'statusHits',
+    'Status\nHits',
+    (row) => (isNormal(row) && !row.isStatus ? row.statusHits : undefined),
+    num,
+    (on) => on.statusHits || undefined,
   ),
   column(
     'statusRate',
     'Status\nRate',
-    (row) =>
-      row.isMedkit || row.isStatus || !statusTries(row)
-        ? undefined
-        : row.statusHits / statusTries(row),
+    (row) => (isNormal(row) && !row.isStatus ? statusRate(row) : undefined),
     pct,
+    statusRate,
   ),
 ];
+
+/** What the actions don't explain. */
+const unknownOf = (
+  player: MatchPlayer | undefined,
+  actions: ActionSummary[],
+): ActionSummary => {
+  const left = (all: number | undefined, key: 'damage' | 'heal') =>
+    (all ?? 0) - actions.reduce((sum, action) => sum + action[key], 0);
+  return {
+    ...noSums(),
+    id: 0,
+    isUnknown: true,
+    casts: 0,
+    on: {},
+    damage: left(player?.damageDealt, 'damage'),
+    heal: left(player?.hpRestored, 'heal'),
+  };
+};
 
 /** Damage prevented by each Guard of a player. */
 const perGuard = (
@@ -183,8 +324,16 @@ const perGuard = (
   return (log.shields[player.name]?.mitigatedGuard ?? 0) / guards;
 };
 
-const Header = ({ text, tip }: { text: string; tip: string }) => (
-  <th className="!text-right" style={{ width: 75 }}>
+const Header = ({
+  text,
+  tip,
+  width = 75,
+}: {
+  text: string;
+  tip: string;
+  width?: number;
+}) => (
+  <th className="!text-right" style={{ width }}>
     <Hover tip={tip}>
       <Lines text={t(text)} />
     </Hover>
@@ -225,10 +374,12 @@ const AbilityUses = (props: TabProps) => {
       <thead>
         <tr>
           <th>{t('Ability')}</th>
-          <th className="!text-right" style={{ width: 50 }}>
+          <th className="!text-right" style={{ width: 45 }}>
             {t('Uses')}
           </th>
-          {uses.length > 0 && <Header text="Wasted" tip={WASTED_NOTE} />}
+          {uses.length > 0 && (
+            <Header text="Wasted" tip={WASTED_NOTE} width={55} />
+          )}
           {hasAbsorbed && (
             <Header text={'Absorbed\nper Use'} tip={ABSORBED_NOTE} />
           )}
@@ -275,13 +426,13 @@ const KeyCasts = (props: TabProps) => {
         <tr>
           <th />
           {KEY_ACTIONS.map(([id]) => (
-            <th key={id} className="!text-center" style={{ width: 32 }}>
+            <th key={id} className="!text-center" style={{ width: 25 }}>
               <Hover tip={actionName(id)}>
                 <ActionIcon id={id} />
               </Hover>
             </th>
           ))}
-          <th className="!text-center" style={{ width: 32 }}>
+          <th className="!text-center" style={{ width: 25 }}>
             <Hover tip="Medicine Kits">
               <MedkitIcon />
             </Hover>
@@ -300,7 +451,7 @@ const KeyCasts = (props: TabProps) => {
               </td>
               {KEY_ACTIONS.map(([id, key]) => (
                 <td key={id} className="im-num">
-                  {casts?.[key]}
+                  {casts?.[key] ?? 0}
                 </td>
               ))}
               <td className="im-num">{casts?.medkits}</td>
@@ -323,7 +474,9 @@ const Actions = (props: TabProps) => {
     change,
   } = props;
   const players = TEAMS.flatMap((team) => sortedTeam(match, team)).map(aliasOf);
+  const { stretchColumns } = useSettings();
   const own = timeline.actions[source] ?? [];
+  const all = [...own, unknownOf(findPlayer(match, source), own)];
   return (
     <div className="flex flex-col flex-1 min-h-0">
       <div className="flex items-center gap-2 mb-1.5">
@@ -349,10 +502,15 @@ const Actions = (props: TabProps) => {
               <ImTable
                 tableId="cc-actions"
                 columns={COLUMNS}
-                rows={combine ? combineActions(own) : own}
-                rowKey={actionKey}
+                rows={(combine ? combineActions(all) : all).map((action) => ({
+                  action,
+                  match,
+                }))}
+                rowKey={({ action }) => actionKey(action)}
+                stretch={stretchColumns}
+                freeze
                 borders
-                defaultSort={{ id: 'casts', ascending: false }}
+                defaultSort={{ id: 'action', ascending: true }}
               />
             ) : (
               <span className="im-disabled">{t('No actions by actor.')}</span>

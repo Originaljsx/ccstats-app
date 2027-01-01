@@ -4,6 +4,7 @@ import { t as tr } from '../lang';
 import { useMemo, type ReactNode } from 'react';
 import { getAction } from '../stats/gameData';
 import { CC } from '../stats/match';
+import { getSettings } from '../stats/settings';
 import { DAMAGE, HEAL, shortNumber } from './draw';
 import { matchClock, type Actor, type ReplayModel } from './model';
 
@@ -19,7 +20,9 @@ const Name = ({
   fallback?: string;
 }) => {
   if (!actor) return <span style={{ color: CC.grey }}>{fallback}</span>;
-  const color = actor.isLocal ? CC.yellow : actor.textColor;
+  const color = actor.isLocal
+    ? getSettings().colors.localPlayer
+    : actor.textColor;
   return <span style={{ color }}>{actor.name}</span>;
 };
 

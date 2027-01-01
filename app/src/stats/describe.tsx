@@ -13,6 +13,7 @@ import { getAction, getStatus } from './gameData';
 import { ActionIcon, Hover, JobIcon, Phrase, StatusIcon } from './imgui';
 import { extraDamage, guardLeft, RECUPERATE_MP, type KeyAction } from './log';
 import { CC, findPlayer, isLocal, num, teamColor } from './match';
+import { getSettings } from './settings';
 import PlayerSnapshot from './PlayerSnapshot';
 
 export const GUARD = 29054;
@@ -38,14 +39,14 @@ export const PlayerTag = ({
   const player = findPlayer(match, name);
   const color =
     highlight && player && isLocal(match, player)
-      ? CC.yellow
+      ? getSettings().colors.localPlayer
       : teamColor(match.localTeam, player?.team);
   return (
     <Hover
       tip={snapshot && <PlayerSnapshot snapshot={snapshot} />}
       className="inline-flex items-center gap-1 align-middle"
     >
-      {player && <JobIcon job={player.job} size={20} />}
+      {player && <JobIcon job={player.job} size={24} />}
       <span style={{ color }}>{player?.name ?? name}</span>
     </Hover>
   );
@@ -91,19 +92,17 @@ const Resources = ({ death }: { death: PlayerDeath }) => {
   const left = Math.ceil(guardLeft(death));
   const guard = () => {
     if (guardAgo === undefined) return t('Guard was ready.');
-    return guardAgo < 4
-      ? t('Guard was used {0}s before the knockout.', guardAgo)
-      : t(
-          'Guard was on cooldown: {0}s left (used {1}s before the knockout).',
-          left,
-          guardAgo,
-        );
+    return t(
+      'Guard was on cooldown: {0}s left (used {1}s before the knockout).',
+      left,
+      num(guardAgo, 1),
+    );
   };
   return (
     <span className="inline-flex items-center gap-1 ml-1.5">
       {mp !== undefined && (
         <Hover
-          tip={t('MP when knocked out: {0} / 10,000.', num(mp))}
+          tip={t('MP when knocked out: {0} / 10000.', num(mp))}
           style={{ color: mp >= RECUPERATE_MP ? CC.orange : CC.grey3 }}
         >
           {num(mp)} MP
@@ -114,7 +113,7 @@ const Resources = ({ death }: { death: PlayerDeath }) => {
           className="inline-flex"
           style={{ opacity: guardAgo === undefined ? 1 : 0.3 }}
         >
-          <ActionIcon id={GUARD} size={18} />
+          <ActionIcon id={GUARD} size={20} />
         </span>
         {guardAgo !== undefined && <span className="im-disabled">{left}s</span>}
       </Hover>
@@ -129,7 +128,7 @@ export const Knockout = ({
 }: {
   match: Match;
   kill: Kill;
-  /** From the log. Shows their MP and Guard. */
+  /** Shows their MP and Guard. */
   death?: PlayerDeath | undefined;
 }) => {
   const victim = (
@@ -163,7 +162,7 @@ export const Knockout = ({
 
 const Action = ({ id }: { id: number }) => (
   <span className="inline-flex items-center gap-1">
-    <ActionIcon id={id} size={20} />
+    <ActionIcon id={id} size={24} />
     <span>{actionName(id)}</span>
   </span>
 );
@@ -241,7 +240,7 @@ export const ActionUse = ({
         ]}
       />
       {action.kind === KeyActionKind.GuardCrack && (
-        <StatusIcon id={action.status} size={20} />
+        <StatusIcon id={action.status} size={24} />
       )}
       {effect && <span className="im-disabled">({effect})</span>}
     </span>
@@ -262,7 +261,7 @@ export const KitPickup = ({
     parts={[
       <PlayerTag key="player" match={match} name={player} />,
       <span key="kit" className="inline-flex items-center gap-1">
-        <ActionIcon id={STANDARD_ISSUE_ELIXIR} size={20} />
+        <ActionIcon id={STANDARD_ISSUE_ELIXIR} size={24} />
         {t('Medicine Kit')}
       </span>,
     ]}
@@ -304,12 +303,12 @@ const ARENA_EVENTS: Partial<Record<string, ArenaText>> = {
   Tsujigiri: {
     label: 'Clockwork Yojimbo',
     text: 'The clockwork yojimbo struck.',
-    players: 'The clockwork yojimbo cut {0} .',
+    players: 'The clockwork yojimbo cut {0}.',
   },
   Onmyojutsu: {
     label: 'Clockwork Onmyoji',
     text: 'The clockwork onmyoji gazed.',
-    players: 'The clockwork onmyoji shrank {0} .',
+    players: 'The clockwork onmyoji shrank {0}.',
   },
   HeatWave: {
     label: 'Heat Wave',
@@ -318,7 +317,7 @@ const ARENA_EVENTS: Partial<Record<string, ArenaText>> = {
   Antlion: {
     label: 'Red Sands Antlion',
     text: 'An antlion rose from the sandpit and caught nobody.',
-    players: 'An antlion devoured {0} .',
+    players: 'An antlion devoured {0}.',
   },
   Sabotender: {
     label: 'Sabotender',
@@ -328,12 +327,12 @@ const ARENA_EVENTS: Partial<Record<string, ArenaText>> = {
   Acutender: {
     label: 'Acutender',
     text: 'An acutender shielded nobody.',
-    players: 'An acutender shielded {0} .',
+    players: 'An acutender shielded {0}.',
   },
   TatamiTwist: {
     label: 'Trick Floor',
     text: 'A trick floor flipped.',
-    players: 'A trick floor flipped under {0} .',
+    players: 'A trick floor flipped under {0}.',
   },
 };
 
@@ -351,10 +350,14 @@ export const ArenaEvent = ({
   if (!info?.players || players.length === 0) return t(info?.text ?? kind);
   return (
     <Phrase
-      text={info.players}
+      text={
+        kind === 'Sabotender' && !value
+          ? "A sabotender's 100,000 Needles hit {0}."
+          : info.players
+      }
       parts={[
         <Players key="players" match={match} names={players} />,
-        num(value),
+        value.toLocaleString('en-US'),
       ]}
     />
   );

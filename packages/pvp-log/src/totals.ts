@@ -19,6 +19,8 @@ const KO_DELAY_MS = 3000;
 /** Counts as all the HP they had left. Other actions use this for more. */
 const INSTANT_KO = 0x3d;
 const SEITON_TENCHU = new Set([29515, 29516]);
+const MP_LOSS = 10;
+const MP_GAIN = 11;
 const NO_EFFECT = new Set([20, 55]);
 
 export type Scores = {
@@ -29,17 +31,33 @@ export type Scores = {
   damageTaken: number;
 };
 
-export type AbilityTotals = {
+type Sums = {
+  targets: number;
+  damage: number;
+  heal: number;
+  mpDrain: number;
+  mpGain: number;
+  statusHits: number;
+  statusMisses: number;
+};
+
+const noSums = (): Sums => ({
+  targets: 0,
+  damage: 0,
+  heal: 0,
+  mpDrain: 0,
+  mpGain: 0,
+  statusHits: 0,
+  statusMisses: 0,
+});
+
+export type AbilityTotals = Sums & {
   id: number;
   /** Damage or healing over time. `id` is the status. */
   isStatus?: true;
   casts: number;
-  targets: number;
-  impacts: number;
-  damage: number;
-  heal: number;
-  statusHits: number;
-  statusMisses: number;
+  /** By player. `targets` is how often it hit them. */
+  on: Record<string, Sums>;
 };
 
 type Totals = {
@@ -96,13 +114,14 @@ export class TotalsTracker extends MatchTracker {
       id,
       ...(isStatus && { isStatus }),
       casts: 0,
-      targets: 0,
-      impacts: 0,
-      damage: 0,
-      heal: 0,
-      statusHits: 0,
-      statusMisses: 0,
+      on: {},
+      ...noSums(),
     }));
+  }
+
+  private count(ability: AbilityTotals, on: string, key: keyof Sums, n = 1) {
+    ability[key] += n;
+    if (isPlayer(on)) (ability.on[on] ??= noSums())[key] += n;
   }
 
   private hurt(source: string | undefined, target: string, n: number, t = 0) {
@@ -138,8 +157,7 @@ export class TotalsTracker extends MatchTracker {
     if (!target || target === 'E0000000') return;
     if (!hit.has(target)) {
       hit.add(target);
-      ability.targets += 1;
-      ability.impacts += 1;
+      this.count(ability, target, 'targets');
     }
     for (const effect of effectsOf(f))
       this.effect(f, t, source, ability, effect);
@@ -154,19 +172,23 @@ export class TotalsTracker extends MatchTracker {
   ) {
     const target = f[6];
     const { type, amount, reflected } = effect;
+    const add = (key: keyof Sums, n?: number) =>
+      this.count(ability, reflected ? source : target, key, n);
     if (isDamage(effect)) {
       if (reflected) {
         this.hurt(this.playerOf(target), f[2], amount, t);
         return;
       }
       this.hurt(source, target, amount, t);
-      ability.damage += amount;
+      add('damage', amount);
     } else if (type === INSTANT_KO && SEITON_TENCHU.has(ability.id)) {
       this.hurt(source, target, Number(f[24]) || 0, t);
-    } else if (type === HEAL) ability.heal += amount;
+    } else if (type === HEAL) add('heal', amount);
+    else if (type === MP_LOSS) add('mpDrain', amount);
+    else if (type === MP_GAIN) add('mpGain', amount);
     else if (reflected) return;
-    else if (type === STATUS_TARGET) ability.statusHits += 1;
-    else if (NO_EFFECT.has(type)) ability.statusMisses += 1;
+    else if (type === STATUS_TARGET) add('statusHits');
+    else if (NO_EFFECT.has(type)) add('statusMisses');
   }
 
   private tick(f: LogLine, t: number) {
@@ -180,9 +202,8 @@ export class TotalsTracker extends MatchTracker {
     if (!source || !status) return;
     const ability = this.ability(source, status, true);
     ability.casts += 1;
-    ability.targets += 1;
-    ability.impacts += 1;
-    ability[f[4] === 'DoT' ? 'damage' : 'heal'] += amount;
+    this.count(ability, f[2], 'targets');
+    this.count(ability, f[2], f[4] === 'DoT' ? 'damage' : 'heal', amount);
   }
 
   private died(f: LogLine, t: number) {

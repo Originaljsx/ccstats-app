@@ -1,7 +1,8 @@
 /** "Jobs" and "Players" of CC Stats. */
 import { t } from '../lang';
 import type { Match } from '../types';
-import { useMemo, useState, type ReactNode } from 'react';
+import { faCopy } from '@fortawesome/free-solid-svg-icons/faCopy';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   computeJobStats,
   computePlayerStats,
@@ -9,25 +10,32 @@ import {
   winRate,
   type BoardKey,
   type DerivedKey,
-  type Side,
   type StatBlock,
   type StatSources,
   type Tally,
 } from './compute';
+import FaIcon from './FaIcon';
+import type { CCFilters } from './filter';
 import {
   HelpMarker,
   Hover,
+  ImButton,
   ImCheckbox,
   ImInput,
+  ImSlider,
   ImTable,
+  Pager,
+  sortRows,
   type ImColumn,
+  type Sort,
 } from './imgui';
-import { LOG_NOTES, useFlag, useLogStats } from './log';
 import {
   colorScale,
   jobColor,
+  jobOrder,
   num,
   pct,
+  ROLES,
   timeSpan,
   winDiffColor,
   type Range,
@@ -43,6 +51,7 @@ const colored = (color: string, text: ReactNode) => (
 const tallyColumns = (
   key: 'all' | 'personal' | 'teammate' | 'opponent',
   label: string,
+  widths: number[],
 ): Column[] => {
   const column = (
     id: string,
@@ -52,14 +61,11 @@ const tallyColumns = (
   ): Column => ({
     id: `${key}.${id}`,
     header: `${t(label)}\n${t(header)}`,
-    width: 65,
     optional: key !== 'all',
     sort: (row) => value(row[key]) || 0,
     render: (row) => {
-      const text = value(row[key]);
-      return format
-        ? colored(winDiffColor(winDiff(row[key])), format(text))
-        : text;
+      const v = value(row[key]);
+      return format ? colored(winDiffColor(winDiff(row[key])), format(v)) : v;
     },
   });
   return [
@@ -68,18 +74,29 @@ const tallyColumns = (
     column('losses', 'Losses', (t) => t.losses),
     column('diff', 'Win Diff.', winDiff, String),
     column('rate', 'Win Rate', winRate, pct),
-  ];
+  ].map((c, i) => ({ ...c, width: widths[i] ?? 0 }));
 };
 
-const BOARD: [key: BoardKey, label: string, digits: number][] = [
-  ['kills', 'Kills', 2],
-  ['deaths', 'Deaths', 2],
-  ['assists', 'Assists', 2],
-  ['damageDealt', 'Damage Dealt', 0],
-  ['damageTaken', 'Damage Taken', 0],
-  ['hpRestored', 'HP Restored', 0],
-  ['timeOnCrystal', 'Time on Crystal', 0],
-  ['killsAndAssists', 'Kills/Assists', 2],
+type Widths = Record<'total' | 'perMatch' | 'perMin', number>;
+const BOARD: [key: BoardKey, label: string, digits: number, Widths][] = [
+  ['kills', 'Kills', 2, { total: 45, perMatch: 68, perMin: 55 }],
+  ['deaths', 'Deaths', 2, { total: 45, perMatch: 68, perMin: 55 }],
+  ['assists', 'Assists', 2, { total: 45, perMatch: 68, perMin: 55 }],
+  ['damageDealt', 'Damage Dealt', 0, { total: 105, perMatch: 90, perMin: 90 }],
+  ['damageTaken', 'Damage Taken', 0, { total: 105, perMatch: 90, perMin: 90 }],
+  ['hpRestored', 'HP Restored', 0, { total: 105, perMatch: 90, perMin: 90 }],
+  [
+    'timeOnCrystal',
+    'Time on Crystal',
+    0,
+    { total: 70, perMatch: 95, perMin: 95 },
+  ],
+  [
+    'killsAndAssists',
+    'Kills/Assists',
+    2,
+    { total: 70, perMatch: 80, perMin: 80 },
+  ],
 ];
 
 const boardColumns = (
@@ -87,10 +104,10 @@ const boardColumns = (
   headerOf: (label: string) => string,
   rangeOf: (key: BoardKey) => Range,
 ): Column[] =>
-  BOARD.map(([score, label, digits]) => ({
+  BOARD.map(([score, label, digits, widths]) => ({
     id: `${key}.${score}`,
     header: headerOf(label),
-    width: key === 'contrib' ? 95 : 80,
+    width: key === 'contrib' ? 105 : widths[key],
     optional: key !== 'perMin' || score === 'killsAndAssists',
     sort: (row) => row[key][score],
     render: (row) => {
@@ -107,144 +124,35 @@ const boardColumns = (
 const derivedColumn = (
   id: DerivedKey,
   header: string,
+  width: number,
   format: (value: number) => string = num,
 ): Column => ({
   id: `derived.${id}`,
   header,
-  width: 90,
+  width,
   optional: true,
   sort: (row) => row.derived[id],
   render: (row) =>
-    colored(colorScale(row.derived[id], RANGES[id]), format(row.derived[id])),
+    colored(
+      colorScale(row.derived[id], RANGES[id], id === 'damagePerKA'),
+      format(row.derived[id]),
+    ),
 });
 
-type LogColumn = {
-  id: string;
-  header: string;
-  /** Not finite if there's no log. */
-  value: (row: StatBlock) => number;
-  range: Range;
-  format?: (value: number) => string;
-  optional?: boolean;
-};
-
-const SHIELD_COLUMNS: LogColumn[] = [
-  {
-    id: 'hpEffective',
-    header: 'Eff. HP Restored\nPer Match',
-    value: ({ log, logMatches }) => log.hpEffective / logMatches,
-    range: [0, 600_000],
-  },
-  {
-    id: 'given',
-    header: 'Total Shielding\nPer Match',
-    value: ({ log, logMatches }) => log.given / logMatches,
-    range: [0, 250_000],
-  },
-  {
-    id: 'effective',
-    header: 'Eff. Shielding\nPer Match',
-    value: ({ log, logMatches }) => log.effective / logMatches,
-    range: [0, 200_000],
-  },
-  {
-    id: 'efficiency',
-    header: 'Shield\nEfficiency',
-    value: ({ log }) => log.effective / log.given,
-    range: [0.5, 1],
-    format: pct,
-    optional: true,
-  },
-  {
-    id: 'absorbed',
-    header: 'Absorbed by\nShields Per Match',
-    value: ({ log, logMatches }) => log.absorbed / logMatches,
-    range: [0, 200_000],
-    optional: true,
-  },
-  {
-    id: 'blocked',
-    header: 'Damage into\nShields Per Match',
-    value: ({ log, logMatches }) => log.blocked / logMatches,
-    range: [0, 200_000],
-    optional: true,
-  },
-  {
-    id: 'mitigated',
-    header: 'Dmg. Mitigated\nPer Match',
-    value: ({ log, logMatches }) => log.mitigated / logMatches,
-    range: [0, 250_000],
-  },
-];
-
-const DEATH_COLUMNS: LogColumn[] = [
-  {
-    id: 'mp',
-    header: 'Avg. MP\non Death',
-    value: ({ deathLog }) => deathLog.averageMp,
-    range: [2500, 5000],
-  },
-  {
-    id: 'recuperate',
-    header: 'Recuperate\nUnused',
-    value: ({ deathLog }) => deathLog.recuperate / deathLog.mpDeaths,
-    range: [0.35, 0.7],
-    format: pct,
-    optional: true,
-  },
-  {
-    id: 'guard',
-    header: 'Guard Ready\non Death',
-    value: ({ deathLog }) => deathLog.guardReady / deathLog.deaths,
-    range: [0.15, 0.45],
-    format: pct,
-  },
-];
-
-const logColumns = (
-  prefix: 'shieldLog' | 'deathLog',
-  columns: LogColumn[],
-): Column[] =>
-  columns.map(
-    ({ id, header, value, range, format = num, optional = false }) => ({
-      id: `${prefix}.${id}`,
-      header,
-      width: prefix === 'shieldLog' ? 95 : 85,
-      optional,
-      sort: (row) => (Number.isFinite(value(row)) ? value(row) : -1),
-      render: (row) => {
-        const v = value(row);
-        const covered =
-          prefix === 'shieldLog'
-            ? t('Over {0} matches found in the log.', row.logMatches)
-            : t('Over {0} knockouts found in the log.', row.deathLog.deaths);
-        return (
-          Number.isFinite(v) && (
-            <Hover
-              tip={covered}
-              style={{ color: colorScale(v, range, prefix === 'deathLog') }}
-            >
-              {format(v)}
-            </Hover>
-          )
-        );
-      },
-    }),
-  );
-
 const STAT_COLUMNS: Column[] = [
-  ...tallyColumns('personal', 'Your'),
-  ...tallyColumns('teammate', 'Teammate'),
-  ...tallyColumns('opponent', 'Opponent'),
+  ...tallyColumns('teammate', 'Teammate', [65, 65, 65, 65, 65]),
+  ...tallyColumns('opponent', 'Opponent', [65, 65, 65, 65, 65]),
   ...BOARD.map(
-    ([key, label]): Column => ({
+    ([key, label, , { total: width }]): Column => ({
       id: `total.${key}`,
       header: `${t('Total')}\n${t(label)}`,
-      width: 80,
+      width,
       optional: true,
       sort: (row) => row.total[key],
       render: ({ total }) =>
-        key === 'timeOnCrystal' ? timeSpan(total[key]) : num(total[key]),
+        key === 'timeOnCrystal'
+          ? timeSpan(total[key])
+          : total[key].toLocaleString('en-US'),
     }),
   ),
   ...boardColumns(
@@ -262,18 +170,18 @@ const STAT_COLUMNS: Column[] = [
     (label) => t('Median {0}\nContrib.', t(label)),
     () => RANGES.contrib,
   ),
-  derivedColumn('damagePerKA', 'Damage Dealt\nPer Kill/Assist'),
-  derivedColumn('damagePerLife', 'Damage Dealt\nPer Life'),
-  derivedColumn('damageTakenPerLife', 'Damage Taken\nPer Life'),
-  derivedColumn('hpRestoredPerLife', 'HP Restored\nPer Life'),
-  derivedColumn('kda', 'KDA\nRatio', (v) => num(v, 2)),
-  derivedColumn('killParticipation', 'Kill\nParticipation', pct),
-  ...logColumns('shieldLog', SHIELD_COLUMNS),
-  ...logColumns('deathLog', DEATH_COLUMNS),
+  derivedColumn('damagePerKA', 'Damage Dealt\nPer Kill/Assist', 90),
+  derivedColumn('damagePerLife', 'Damage Dealt\nPer Life', 90),
+  derivedColumn('damageTakenPerLife', 'Damage Taken\nPer Life', 90),
+  derivedColumn('hpRestoredPerLife', 'HP Restored\nPer Life', 90),
+  derivedColumn('kda', 'KDA\nRatio', 45, (v) => num(v, 2)),
+  derivedColumn('killParticipation', 'Kill\nParticipation', 85, pct),
 ];
 
-const totals = (label: string, matches: string) =>
-  tallyColumns('all', label).map((column) =>
+const YOUR_COLUMNS = tallyColumns('personal', 'Your', [55, 45, 45, 58, 58]);
+
+const totals = (label: string, matches: string, widths: number[]) =>
+  tallyColumns('all', label, widths).map((column) =>
     column.id === 'all.matches'
       ? { ...column, header: `${t('Total')}\n${t(matches)}` }
       : column,
@@ -287,18 +195,21 @@ const JOB_COLUMNS: ImColumn<JobRow>[] = [
     align: 'left',
     width: 85,
     fixed: true,
-    sort: ({ job }) => job.name,
+    sort: ({ job }) => jobOrder(job.abbr),
     render: ({ job }) => t(job.name),
+    csv: ({ job }) => job.name,
   },
   {
     id: 'role',
     header: 'Role',
     align: 'left',
     width: 50,
-    sort: ({ job }) => job.role,
+    sort: ({ job }) => ROLES.indexOf(job.role),
     render: ({ job }) => colored(jobColor(job.abbr), t(job.role)),
+    csv: ({ job }) => job.role,
   },
-  ...totals('Job', 'Instances'),
+  ...totals('Job', 'Instances', [60, 40, 45, 50, 50]),
+  ...YOUR_COLUMNS,
   ...STAT_COLUMNS,
 ];
 
@@ -311,7 +222,18 @@ const PLAYER_COLUMNS: ImColumn<PlayerRow>[] = [
     width: 200,
     fixed: true,
     sort: (row) => row.name,
-    render: (row) => row.name,
+    render: ({ name, links }) => (
+      <Hover
+        tip={
+          links.length > 0 &&
+          `${t('Including stats for:')}\n\n${links
+            .map(([alias, matches]) => `[${alias}, ${matches}]`)
+            .join('\n')}`
+        }
+      >
+        {name}
+      </Hover>
+    ),
   },
   {
     id: 'world',
@@ -326,162 +248,228 @@ const PLAYER_COLUMNS: ImColumn<PlayerRow>[] = [
     header: 'Favored\nJob',
     align: 'center',
     width: 50,
-    sort: (row) => row.favoredJob ?? '',
+    sort: (row) => jobOrder(row.favoredJob),
+    csv: (row) => row.favoredJob ?? '',
     render: ({ favoredJob }) => colored(jobColor(favoredJob), favoredJob),
   },
-  ...totals('Player', 'Matches').map((column) => ({
+  ...totals('Player', 'Matches', [55, 40, 45, 50, 60]).map((column) => ({
     ...column,
     optional: column.id === 'all.losses' || column.id === 'all.rate',
   })),
+  ...YOUR_COLUMNS.slice(1),
   ...STAT_COLUMNS,
 ];
 
-const HELP = [
-  'Right-click table header to show and hide columns.',
-  'MP / Guard on Death come from the log, so only matches with a log ' +
-    'count. MP is the last value seen while alive. "Recuperate Unused" is the ' +
-    'share of knockouts with at least 2,500 MP left.',
-  LOG_NOTES.shields,
-  LOG_NOTES.mitigation,
-]
-  .map((note) => t(note))
-  .join('\n\n');
+const PAGE = 100;
 
-const SOURCES: [side: Side, label: string][] = [
-  ['local', 'Local Player'],
-  ['teammate', 'Teammates'],
-  ['opponent', 'Opponents'],
-];
-
-/** The controls and stats of both tables. */
-const useStats = (
-  kind: 'jobs' | 'players',
-  matches: Match[],
-  allMatches: Match[],
-) => {
-  const [sources, setSources] = useState<StatSources>({
-    local: kind === 'jobs',
-    teammate: true,
-    opponent: true,
-  });
-  const [guard, setGuard] = useFlag('mitigationCountsGuard');
-  const [recuperate, setRecuperate] = useFlag('healingCountsRecuperate');
-  const logs = useLogStats(allMatches);
-  const source = useMemo(
-    () => ({ logs, options: { guard, recuperate } }),
-    [logs, guard, recuperate],
+/** A page of the sorted rows, with the controls over and under it. */
+const StatTable = <T extends StatBlock>({
+  kind,
+  columns,
+  rows,
+  rowKey,
+  children,
+}: {
+  kind: 'jobs' | 'players';
+  columns: ImColumn<T>[];
+  rows: T[];
+  rowKey: (row: T) => string;
+  /** After the buttons. */
+  children?: ReactNode;
+}) => {
+  const [sort, setSort] = useState<Sort | undefined>(() => ({
+    id: columns[0]?.id ?? '',
+    ascending: true,
+  }));
+  const [page, setPage] = useState(0);
+  useEffect(() => setPage(0), [rows, sort]);
+  const sorted = useMemo(
+    () => sortRows(rows, columns, sort),
+    [rows, columns, sort],
   );
-  const sourceBoxes = (
-    <>
-      <span>{t('Stat source')}:</span>
-      {SOURCES.map(([side, label]) => (
-        <ImCheckbox
-          key={side}
-          checked={sources[side]}
-          label={label}
-          onChange={(on) => setSources({ ...sources, [side]: on })}
-        />
-      ))}
-    </>
-  );
-  const logBoxes = (
-    <>
-      <HelpMarker text={HELP} />
-      <ImCheckbox
-        checked={guard}
-        onChange={setGuard}
-        label="Guard in mitigated"
-        help={LOG_NOTES.guard}
-      />
-      <ImCheckbox
-        checked={recuperate}
-        onChange={setRecuperate}
-        label="Recuperate in HP Restored"
-        help={`${t(LOG_NOTES.recuperate)} ${t('Only matches with a log can have it taken off.')}`}
-      />
-      {!logs && <span className="im-disabled">{t('Reading the logs...')}</span>}
-    </>
-  );
-  return { args: [matches, sources, source] as const, sourceBoxes, logBoxes };
-};
-
-type Props = {
-  matches: Match[];
-  /** Without the filters. Their logs are only read once. */
-  allMatches: Match[];
-};
-
-const DEFAULT_SORT = { id: 'all.matches', ascending: false };
-
-export const Jobs = ({ matches, allMatches }: Props) => {
-  const { args, sourceBoxes, logBoxes } = useStats('jobs', matches, allMatches);
-  const rows = useMemo(() => computeJobStats(...args), args);
+  const shown = sorted.slice(page * PAGE, (page + 1) * PAGE);
+  const copy = () => {
+    const cells = [
+      columns.map((c) => c.header.replaceAll('\n', ' ')),
+      ...shown.map((row) =>
+        columns.map((c) => c.csv?.(row) ?? c.sort?.(row) ?? ''),
+      ),
+    ];
+    const text = cells.map((row) => `${row.join(',')},\n`).join('');
+    void navigator.clipboard.writeText(text);
+  };
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3 mb-1">
-        {sourceBoxes}
-        {logBoxes}
+      <div className="flex items-center gap-2">
+        <HelpMarker text="Right-click table header for column options." />
+        <ImButton icon tip="Copy CSV to clipboard" onClick={copy}>
+          <FaIcon icon={faCopy.icon} />
+        </ImButton>
+        {children}
       </div>
-      <div className="im-child flex-1 !p-0">
+      <div className="flex-1 min-h-0 overflow-auto mt-1">
         <ImTable
-          tableId="cc-jobs"
-          columns={JOB_COLUMNS}
-          rows={rows}
-          rowKey={({ job }) => job.abbr}
-          defaultSort={DEFAULT_SORT}
+          tableId={`cc-${kind}`}
+          columns={columns}
+          rows={shown}
+          rowKey={rowKey}
+          sort={sort}
+          onSort={setSort}
           hoverRows
+          borders
+          freeze
           style={{}}
         />
       </div>
+      <Pager page={page} size={PAGE} total={rows.length} onChange={setPage} />
     </>
   );
 };
 
-export const Players = ({ matches, allMatches }: Props) => {
-  const { args, sourceBoxes, logBoxes } = useStats(
-    'players',
-    matches,
-    allMatches,
+const InheritBox = ({
+  inherit,
+  setInherit,
+}: {
+  inherit: boolean;
+  setInherit: (on: boolean) => void;
+}) => (
+  <ImCheckbox
+    checked={inherit}
+    onChange={setInherit}
+    label="Inherit from player filter"
+    help="Will only include stats for players who match all conditions of the player filter."
+  />
+);
+
+type Props = {
+  matches: Match[];
+  filters: CCFilters;
+};
+
+const SOURCES: [source: keyof StatSources, label: string][] = [
+  ['local', 'Local Player'],
+  ['teammate', 'Teammates'],
+  ['opponent', 'Opponents'],
+  ['spectated', 'Spectated Matches'],
+];
+
+export const Jobs = ({ matches, filters }: Props) => {
+  const [sources, setSources] = useState<StatSources>({
+    local: true,
+    teammate: true,
+    opponent: true,
+    spectated: true,
+  });
+  const [inherit, setInherit] = useState(false);
+  const player = inherit ? filters : undefined;
+  const rows = useMemo(
+    () => computeJobStats(matches, sources, player),
+    [matches, sources, player],
   );
-  const [minMatches, setMinMatches] = useState('1');
+  return (
+    <>
+      <div className="flex gap-2 mb-1">
+        <span className="whitespace-nowrap">{t('Include stats from:')}</span>
+        <div
+          className="grid gap-1"
+          style={{ gridTemplateColumns: 'repeat(4, max-content)' }}
+        >
+          <ImCheckbox
+            checked={Object.values(sources).every(Boolean)}
+            label="Select All"
+            onChange={(on) =>
+              setSources({
+                local: on,
+                teammate: on,
+                opponent: on,
+                spectated: on,
+              })
+            }
+          />
+          <span className="col-span-3">
+            <InheritBox {...{ inherit, setInherit }} />
+          </span>
+          {SOURCES.map(([source, label]) => (
+            <span key={source} className="pr-4">
+              <ImCheckbox
+                checked={sources[source]}
+                label={label}
+                onChange={(on) => setSources({ ...sources, [source]: on })}
+              />
+            </span>
+          ))}
+        </div>
+      </div>
+      <StatTable
+        kind="jobs"
+        columns={JOB_COLUMNS}
+        rows={rows}
+        rowKey={({ job }) => job.abbr}
+      />
+    </>
+  );
+};
+
+/** Any of the names, which are separated by commas. */
+const isFound = ({ alias, links }: PlayerRow, search: string) => {
+  if (!search) return true;
+  const names = [alias, ...links.map(([name]) => name)].map((name) =>
+    name.toLowerCase(),
+  );
+  return search
+    .toLowerCase()
+    .trim()
+    .split(',')
+    .filter(Boolean)
+    .some((text) => names.some((name) => name.includes(text.trim())));
+};
+
+export const Players = ({ matches, filters }: Props) => {
+  const [inherit, setInherit] = useState(false);
+  const [minMatches, setMinMatches] = useState(1);
   const [search, setSearch] = useState('');
-  const players = useMemo(() => computePlayerStats(...args), args);
+  const filter = inherit ? filters : undefined;
+  const players = useMemo(
+    () => computePlayerStats(matches, filter),
+    [matches, filter],
+  );
   const rows = useMemo(
     () =>
       players.filter(
-        ({ alias, all }) =>
-          all.matches >= (parseInt(minMatches, 10) || 0) &&
-          alias.toLowerCase().includes(search.trim().toLowerCase()),
+        (row) => row.all.matches >= minMatches && isFound(row, search),
       ),
     [players, minMatches, search],
   );
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3 mb-1">
-        {sourceBoxes}
-        <span className="inline-flex items-center gap-1.5">
-          {t('Min. matches')}:
-          <ImInput value={minMatches} onChange={setMinMatches} width={40} />
-        </span>
+      <InheritBox {...{ inherit, setInherit }} />
+      <div className="flex items-center gap-2 my-1">
+        <ImSlider
+          value={minMatches}
+          onChange={setMinMatches}
+          min={1}
+          max={100}
+          label="Min. matches"
+          width={250}
+        />
         <ImInput
           value={search}
           onChange={setSearch}
           hint="Search..."
-          width={160}
+          width={250}
         />
-        {logBoxes}
+        <HelpMarker text="Comma separate multiple players." />
       </div>
-      <div className="im-child flex-1 !p-0">
-        <ImTable
-          tableId="cc-players"
-          columns={PLAYER_COLUMNS}
-          rows={rows}
-          rowKey={({ alias }) => alias}
-          defaultSort={DEFAULT_SORT}
-          hoverRows
-          style={{}}
-        />
-      </div>
+      <StatTable
+        kind="players"
+        columns={PLAYER_COLUMNS}
+        rows={rows}
+        rowKey={({ alias }) => alias}
+      >
+        <span className="whitespace-pre">
+          {t('Total players:   {0}', rows.length)}
+        </span>
+      </StatTable>
     </>
   );
 };

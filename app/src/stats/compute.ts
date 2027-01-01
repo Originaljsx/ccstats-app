@@ -1,25 +1,16 @@
 import { t } from '../lang';
 import type { Match, MatchPlayer, Team, Scores, TeamName } from '../types';
-import {
-  addTotals,
-  applyOptions,
-  deathStats,
-  NO_SHIELDS,
-  NO_TOTALS,
-  type LogOptions,
-  type LogStats,
-} from './log';
+import { isOtherPlayer, type CCFilters } from './filter';
+import { mainAlias } from './links';
 import {
   aliasOf,
-  getJob,
   isLocal,
-  jobOrder,
+  JOBS,
   localPlayer,
   matchPlayers,
   matchResult,
   matchTime,
   num,
-  teamPlayers,
   timeSpan,
   totalCredit,
 } from './match';
@@ -87,17 +78,24 @@ export const derived = (b: Board, teamKills = 0) => ({
 });
 export type DerivedKey = keyof ReturnType<typeof derived>;
 
-export type Side = 'local' | 'teammate' | 'opponent';
+type Side = 'local' | 'teammate' | 'opponent' | 'spectated';
 
 /** A player in a match. */
 type Appearance = { match: Match; player: MatchPlayer; side: Side };
 
+const sideOf = (match: Match, player: MatchPlayer): Side => {
+  if (isLocal(match, player)) return 'local';
+  if (!match.localTeam) return 'spectated';
+  return player.team === match.localTeam ? 'teammate' : 'opponent';
+};
+
 const appearances = (matches: Match[]): Appearance[] =>
   matches.flatMap((match) =>
-    matchPlayers(match).map((player) => {
-      const side = player.team === match.localTeam ? 'teammate' : 'opponent';
-      return { match, player, side: isLocal(match, player) ? 'local' : side };
-    }),
+    matchPlayers(match).map((player) => ({
+      match,
+      player,
+      side: sideOf(match, player),
+    })),
   );
 
 const groupBy = <T>(items: T[], key: (item: T) => string) => {
@@ -110,10 +108,11 @@ const groupBy = <T>(items: T[], key: (item: T) => string) => {
   return [...groups];
 };
 
-const mostPlayedJob = (played: Appearance[]) =>
-  groupBy(played, (a) => a.player.job).sort(
-    ([, a], [, b]) => b.length - a.length,
-  )[0]?.[0];
+/** World names have no spaces. */
+const namesOf = (alias: string) => {
+  const end = alias.lastIndexOf(' ');
+  return { name: alias.slice(0, end), world: alias.slice(end + 1) };
+};
 
 const localTally = (played: { match: Match }[]) =>
   tally(played.map(({ match }) => matchResult(match)));
@@ -121,47 +120,24 @@ const localTally = (played: { match: Match }[]) =>
 const middle = (numbers: number[]) =>
   numbers.sort((a, b) => a - b)[Math.floor(numbers.length / 2)] ?? 0;
 
-type LogSource = { logs: LogStats | undefined; options: LogOptions };
-const NO_LOGS: LogSource = {
-  logs: undefined,
-  options: { guard: true, recuperate: true },
-};
-
-const statsOf = (played: Appearance[], { logs, options }: LogSource) => {
-  const logOf = (match: Match, name: string) => {
-    const stats = logs?.[match.id];
-    return (
-      stats && applyOptions(stats.shields[name] ?? NO_SHIELDS, options).totals
-    );
-  };
+const statsOf = (played: Appearance[]) => {
   const boards = played
     .filter(({ player }) => player.kills !== undefined)
-    .map(({ match, player }) => {
-      const own = boardOf(player);
-      const team = teamBoard(match.teams[player.team]);
-      const excluded = (p: MatchPlayer) =>
-        logOf(match, p.name)?.hpExcluded ?? 0;
-      own.hpRestored = Math.max(0, own.hpRestored - excluded(player));
-      if (!options.recuperate) {
-        const players = teamPlayers(match, player.team);
-        team.hpRestored -= total(players.map(excluded));
-      }
-      return { own, team };
-    });
+    .map(({ match, player }) => ({
+      own: boardOf(player),
+      team: teamBoard(match.teams[player.team]),
+    }));
   const sums = boardFrom((key) => total(boards.map(({ own }) => own[key])));
   const minutes = total(played.map(({ match }) => match.duration ?? 0)) / 60;
   const teamKills = total(boards.map(({ team }) => team.kills));
-  const logTotals = played.flatMap(
-    ({ match, player }) => logOf(match, player.name) ?? [],
-  );
-  const deaths = played.flatMap(({ match, player }) =>
-    (logs?.[match.id]?.deaths ?? []).filter((d) => d.name === player.name),
-  );
   return {
     all: tally(
       played.map(({ match, player }) => matchResult(match, player.team)),
     ),
-    personal: localTally(played.filter((a) => a.side !== 'local')),
+    /** With and against them. */
+    personal: localTally(
+      played.filter((a) => a.side === 'teammate' || a.side === 'opponent'),
+    ),
     teammate: localTally(played.filter((a) => a.side === 'teammate')),
     opponent: localTally(played.filter((a) => a.side === 'opponent')),
     boards: boards.length,
@@ -173,66 +149,81 @@ const statsOf = (played: Appearance[], { logs, options }: LogSource) => {
       middle(boards.map(({ own, team }) => div(own[key], team[key]))),
     ),
     derived: derived(sums, teamKills),
-    /** Only matches with a log. */
-    logMatches: logTotals.length,
-    log: logTotals.reduce(addTotals, NO_TOTALS),
-    deathLog: deathStats(deaths),
   };
 };
 
 export type StatBlock = ReturnType<typeof statsOf>;
 
-export type StatSources = Record<Side, boolean>;
+export type StatSources = Record<
+  'local' | 'teammate' | 'opponent' | 'spectated',
+  boolean
+>;
 
-const playedBy = (matches: Match[], sources: StatSources) =>
-  appearances(matches).filter(({ side }) => sources[side]);
+const isCounted = ({ side }: Appearance, sources: StatSources) =>
+  // Spectated players count as opponents too.
+  side === 'spectated' ? sources.spectated && sources.opponent : sources[side];
 
+/** All jobs, also those nobody played. */
 export const computeJobStats = (
   matches: Match[],
   sources: StatSources,
-  logs = NO_LOGS,
-) =>
-  groupBy(playedBy(matches, sources), (a) => a.player.job)
-    .sort(([a], [b]) => jobOrder(a) - jobOrder(b))
-    .flatMap(([abbr, played]) => {
-      const job = getJob(abbr);
-      return job ? { job, ...statsOf(played, logs) } : [];
-    });
-
-export const computePlayerStats = (
-  matches: Match[],
-  sources: StatSources,
-  logs = NO_LOGS,
-) =>
-  groupBy(playedBy(matches, sources), (a) => aliasOf(a.player)).map(
-    ([alias, played]) => ({
-      alias,
-      name: played[0]?.player.name ?? '',
-      world: played[0]?.player.world ?? '',
-      favoredJob: mostPlayedJob(played),
-      ...statsOf(played, logs),
-    }),
+  filters?: CCFilters,
+) => {
+  const played = new Map(
+    groupBy(
+      appearances(matches).filter(
+        (a) =>
+          isCounted(a, sources) &&
+          (!filters || isOtherPlayer(a.match, a.player, filters)),
+      ),
+      (a) => a.player.job,
+    ),
   );
+  return JOBS.map((job) => ({
+    job,
+    ...statsOf(played.get(job.abbr) ?? []),
+  }));
+};
 
-const byMatches = (a: Tally, b: Tally) =>
-  b.matches - a.matches || winDiff(b) - winDiff(a);
+/** Linked characters count as one. */
+export const computePlayerStats = (matches: Match[], filters?: CCFilters) =>
+  groupBy(
+    appearances(matches).filter(
+      (a) => !filters || isOtherPlayer(a.match, a.player, filters),
+    ),
+    (a) => mainAlias(aliasOf(a.player)),
+  ).map(([alias, played]) => ({
+    ...namesOf(alias),
+    alias,
+    favoredJob: groupBy(played, (a) => a.player.job).sort(
+      ([, a], [, b]) => b.length - a.length,
+    )[0]?.[0],
+    /** The other characters, with their matches. */
+    links: groupBy(played, (a) => aliasOf(a.player))
+      .filter(([name]) => name !== alias)
+      .map(([name, theirs]) => [name, theirs.length] as const),
+    ...statsOf(played),
+  }));
+
+const byMatches = (a: Tally, b: Tally) => b.matches - a.matches;
 
 const tallyBy = (played: Appearance[], key: (a: Appearance) => string) =>
   groupBy(played, key)
     .map(([name, group]) => ({ name, ...localTally(group) }))
     .sort(byMatches);
 
-const topPlayers = (played: Appearance[]) =>
-  groupBy(played, (a) => aliasOf(a.player))
+/** Best first, or with `sign` -1 worst first. Then fewest matches first. */
+const topPlayers = (played: Appearance[], sign: 1 | -1) => {
+  const byWinDiff = (a: Tally, b: Tally) => sign * (winDiff(b) - winDiff(a));
+  return groupBy(played, (a) => mainAlias(aliasOf(a.player)))
     .map(([alias, group]) => ({
-      alias,
-      name: group[0]?.player.name,
-      world: group[0]?.player.world,
-      job: mostPlayedJob(group),
+      ...namesOf(alias),
+      job: tallyBy(group, (a) => a.player.job).sort(byWinDiff)[0]?.name,
       ...localTally(group),
     }))
-    .sort(byMatches)
+    .sort((a, b) => byWinDiff(a, b) || a.matches - b.matches)
     .slice(0, 5);
+};
 
 export const computeSummary = (matches: Match[]) => {
   const played = appearances(matches.filter((m) => m.localTeam));
@@ -262,9 +253,9 @@ export const computeSummary = (matches: Match[]) => {
       .sort(byMatches),
     teammateJobs: tallyBy(teammates, jobOf),
     opponentJobs: tallyBy(opponents, jobOf),
-    teammates: topPlayers(teammates),
-    opponents: topPlayers(opponents),
-    local: statsOf(local, NO_LOGS),
+    teammates: topPlayers(teammates, 1),
+    opponents: topPlayers(opponents, -1),
+    local: statsOf(local),
   };
 };
 

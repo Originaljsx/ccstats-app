@@ -3,7 +3,7 @@
  * are ms and distances are yalms.
  */
 import type { ReplayEvent } from '../types';
-import { CC } from '../stats/match';
+import { getSettings } from '../stats/settings';
 import type { Actor } from './model';
 import { positionAt } from './track';
 
@@ -151,7 +151,8 @@ export const limitCirclesOf = (
       .filter((s) => s.from < latest && s.to > e.t)
       .map((s) => s.to);
     const isEnemySalt =
-      info.model === 'saltbluefx' && by.color === CC.enemyTeam;
+      info.model === 'saltbluefx' &&
+      by.color === getSettings().colors.enemyTeam;
     circles.push({
       ...info,
       model: isEnemySalt ? 'saltredfx' : info.model,

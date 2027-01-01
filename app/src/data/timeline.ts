@@ -173,7 +173,15 @@ export const buildTimeline = (log: LogMatch): MatchTimeline | undefined => {
       abilities
         .filter((a) => !a.isStatus && a.id === action)
         .reduce((sum, a) => sum + a.casts, 0);
-    actions[alias] = abilities;
+    actions[alias] = abilities.map((ability) => ({
+      ...ability,
+      on: Object.fromEntries(
+        Object.entries(ability.on).map(([on, sums]) => [
+          `${byId.get(on)?.name ?? ''} ${worldOf(on)}`,
+          sums,
+        ]),
+      ),
+    }));
     keyCasts[alias] = {
       recuperate: casts(KEY_CASTS.recuperate),
       guard: casts(KEY_CASTS.guard),

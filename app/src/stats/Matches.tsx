@@ -1,16 +1,17 @@
 import { t } from '../lang';
 import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
 import { faCopy } from '@fortawesome/free-solid-svg-icons/faCopy';
+import { faGear } from '@fortawesome/free-solid-svg-icons/faGear';
 import { faTags } from '@fortawesome/free-solid-svg-icons/faTags';
 import { api } from '../api';
 import FaIcon from './FaIcon';
 import { MultiTagsPopup, TagsPopup } from './TagsPopup';
 import type { Match } from '../types';
 import { useCallback, useState } from 'react';
-import { ImButton, ImPopup, ImTable, type ImColumn } from './imgui';
+import { ImButton, ImPopup, ImTable, Pager, type ImColumn } from './imgui';
+import { getSettings } from './settings';
 import {
   arenaName,
-  CC,
   jobColor,
   localDateTime,
   localPlayer,
@@ -118,10 +119,12 @@ const Matches = ({
   matches,
   onOpen,
   onCloseAll,
+  onOpenSettings,
 }: {
   matches: Match[];
   onOpen: (match: Match) => void;
   onCloseAll: () => void;
+  onOpenSettings: () => void;
 }) => {
   const [chosenPage, setPage] = useState(0);
   const [menu, setMenu] = useState<Menu>();
@@ -152,6 +155,11 @@ const Matches = ({
         >
           <FaIcon icon={faTags.icon} />
         </ImButton>
+        <span className="ml-auto">
+          <ImButton icon tip="Settings" onClick={onOpenSettings}>
+            <FaIcon icon={faGear.icon} />
+          </ImButton>
+        </span>
       </div>
       <div className="im-child flex-1 !p-0">
         <ImTable
@@ -162,7 +170,9 @@ const Matches = ({
           sortable={false}
           header={false}
           rowStyle={(m) => ({
-            background: m.isBookmarked ? withAlpha(CC.yellow, 0.3) : undefined,
+            background: m.isBookmarked
+              ? withAlpha(getSettings().colors.favorite, 0.3)
+              : undefined,
           })}
           onRowClick={onOpen}
           onRowContextMenu={(match, at) =>
@@ -170,20 +180,12 @@ const Matches = ({
           }
         />
       </div>
-      <div className="flex justify-between mt-1" style={{ height: 22 }}>
-        <span>
-          {page > 0 && (
-            <ImButton onClick={() => setPage(page - 1)}>
-              {t('Previous {0}', PAGE)}
-            </ImButton>
-          )}
-        </span>
-        {(page + 1) * PAGE < matches.length && (
-          <ImButton onClick={() => setPage(page + 1)}>
-            {t('Next {0}', PAGE)}
-          </ImButton>
-        )}
-      </div>
+      <Pager
+        page={page}
+        size={PAGE}
+        total={matches.length}
+        onChange={setPage}
+      />
       {menu?.kind === 'match' && (
         <ImPopup at={menu.at} onClose={closeMenu}>
           <div

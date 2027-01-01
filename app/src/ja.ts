@@ -193,8 +193,6 @@ const ja: Record<string, string> = {
   'Effective HP\nRestored': '有効\nHP回復量',
   'Total\nShielding': 'バリア\n付与量',
   'Effective\nShielding': '有効\nバリア量',
-  'Absorbed\nby Shields': 'バリアの\n吸収量',
-  'Damage into\nShields': 'バリアへの\nダメージ',
   'Damage\nMitigated': 'ダメージ\n軽減量',
   'Healing\nReduced': '回復\n阻害量',
   'Damage Dealt\nper Kill/Assist': '与ダメージ\nキル/アシスト毎',
@@ -202,8 +200,6 @@ const ja: Record<string, string> = {
   'Damage Taken\nper Life': '被ダメージ\n1デス毎',
   'HP Restored\nper Life': 'HP回復量\n1デス毎',
   'KDA\nRatio': 'KDA',
-  'Avg. MP\non Death': 'デス時の\n平均MP',
-  'Guard Ready\non Death': 'デス時に\n防御可能',
   'Total Shielding': 'バリア付与量',
   'Effective Shielding': '有効バリア量',
 
@@ -217,26 +213,12 @@ const ja: Record<string, string> = {
   Advanced: '詳細',
   'Right-click table header to show and hide columns including extra metrics.':
     '表の見出しを右クリックすると、列の表示を切り替えられます。',
-  'Adds shielding, effective HP restored and damage mitigated, with extra options. Right-click the table header to also show healing reduced. From the log.':
-    'バリア、有効HP回復量、ダメージ軽減量とその設定を追加します。回復阻害量は表の見出しを右クリックすると表示できます。ログから集計しています。',
   'Includes damage prevented by Guard, which every job has.':
     '全ジョブ共通の「防御」で防いだダメージを含めます。',
-  'Includes healing from Recuperate and Standard-issue Elixir, which every job has.':
-    '全ジョブ共通の「快気」と「軍用エリクサー」の回復を含めます。',
-  'Hover HP Restored for a breakdown.':
-    'HP回復量にカーソルを合わせると内訳が出ます。',
   'Own damage': '自分のダメージ',
   'Absorbed by enemy shields': '敵のバリアに吸収された分',
   "Added to other players' damage": '他プレイヤーのダメージ上昇分',
-  'HP this player restored, without the overheal.':
-    'このプレイヤーが回復したHP(オーバーヒールを除く)。',
   '{0} absorbed of {1} given': '付与{1}のうち{0}を吸収',
-  '({0} cast, {1} of {2} each)': '({0}回、1回あたり{2}のうち{1})',
-  '({0} casts, {1} of {2} each)': '({0}回、1回あたり{2}のうち{1})',
-  '{0} of {1} knockouts with enough MP left for a Recuperate.':
-    '戦闘不能{1}回のうち{0}回は、快気を使えるMPが残っていました。',
-  'MP and Guard at each knockout come from the log. MP is the last value seen while the player was still alive; orange means at least one Recuperate (2,500 MP) went unused. A faded Guard icon means Guard was still on its 30s cooldown.':
-    '戦闘不能時のMPと防御はログから取得しています。MPは生存中の最後の値で、オレンジ色は快気(2,500MP)を1回以上使えたことを示します。防御のアイコンが薄いときは、30秒のリキャスト中でした。',
   "Adds the extra damage other players dealt because of this player's buffs and debuffs, like Toxikon, Chain Stratagem, Embolden or Frontline March.\n\nIt isn't removed from the players who dealt it, and team totals stay the same. Direct hits only, no damage over time.\n\nHover Damage Dealt for a breakdown.":
     'トキシコン、連環計、エンボルデン、進撃のマーチなど、このプレイヤーの強化・弱体効果で増えた他プレイヤーのダメージを加えます。\n\n与えた本人のダメージからは引かれず、チーム合計も変わりません。直接攻撃のみで、継続ダメージは含みません。\n\n与ダメージにカーソルを合わせると内訳が出ます。',
   'Adds the damage enemy shields absorbed, which the game leaves out. Team totals include it too.\n\nEstimated from the shield gauge, which the game only gives as a whole percent of max HP.\n\nHover Damage Dealt for a breakdown.':
@@ -247,56 +229,20 @@ const ja: Record<string, string> = {
     '防御、必殺剣・地天、味方へのファランクス、敵へのホリッドロアなど、このプレイヤーの軽減効果で防いだダメージです。\n\n実際に受けたダメージから1ヒットごとに計算しています。メソテースやインビンシブルで無効化した攻撃は、そのアクションの通常のダメージとして数えます。直接攻撃のみで、継続ダメージは含みません。',
   "Enemy healing cut by the player's Sole Survivor (Plunge), Biolytic (Biolysis) and Clawed Muse, 15% each.\n\nCalculated from each heal that landed on an affected player, overhealing included. Standard-issue Elixir and heals that come from damage dealt aren't reduced, so they don't count.":
     'ソウルサバイバー(プランジカット)、蠱毒(蠱毒法)、イマジンクローで減らした敵の回復量です。それぞれ15％減らします。\n\n効果中のプレイヤーへの回復ごとに計算し、オーバーヒールも含みます。軍用エリクサーと、与えたダメージに応じた回復は減らないため数えません。',
-  'HP Restored minus overhealing.':
-    'HP回復量からオーバーヒールを除いた値です。',
-  'All shield this player cast, on anyone, whether or not it absorbed anything.':
-    'このプレイヤーが付与したすべてのバリア。吸収しなかった分も含みます。',
-  'Damage absorbed by shields this player cast, on anyone.':
-    'このプレイヤーのバリアが吸収したダメージ。',
   'Damage absorbed by barriers the player cast on anyone.':
     'このプレイヤーのバリアが吸収したダメージです。',
-  'Damage that barriers from anyone absorbed for this player.':
-    'このプレイヤーが受けたダメージのうち、バリアが吸収した分です。',
-  'Damage this player dealt that enemy barriers absorbed.':
-    'このプレイヤーが与えたダメージのうち、敵のバリアに吸収された分です。',
-  "Damage prevented by this player's damage reductions, on anyone.":
-    'このプレイヤーの軽減効果で防いだダメージ。',
-  "Healing on enemies that this player's healing reductions took away.":
-    'このプレイヤーの効果で減った敵の回復量。',
 
   // Jobs and Players
-  'Stat source': '集計対象',
   Teammates: '味方',
   Opponents: '敵',
   'Min. matches': '最低試合数',
   'Search...': '検索...',
-  'Reading the logs...': 'ログを読み込み中...',
-  'Right-click table header to show and hide columns.':
-    '表の見出しを右クリックすると、列の表示を切り替えられます。',
-  'MP / Guard on Death come from the log, so only matches with a log count. MP is the last value seen while alive. "Recuperate Unused" is the share of knockouts with at least 2,500 MP left.':
-    'デス時のMPと防御はログから取得するため、ログのある試合だけを数えます。MPは生存中の最後の値です。「快気未使用」は、MPが2,500以上残っていた戦闘不能の割合です。',
-  'Shield columns come from the log, so only matches with a log count. Total Shielding is every shield the player cast, on anyone; Effective Shielding is the part of it that absorbed damage. Pet and turret shields go to their owner. The game only reports shields in whole percents of max HP, so a single shield can be off by a few hundred HP; totals even out.':
-    'バリアの列はログから取得するため、ログのある試合だけを数えます。バリア付与量は付与したすべてのバリア、有効バリア量はそのうちダメージを吸収した分です。ペットやタレットのバリアは主人の分になります。バリアの量は最大HPの1％単位でしか分からないため、1回あたり数百の誤差が出ることがありますが、合計ではほぼ打ち消されます。',
-  "Damage Mitigated is the damage a player's reductions prevented, on anyone: their own Guard or Chiten, a Phalanx on the party, a Horrid Roar on an enemy. It is worked out per hit from the damage that got through and the reductions in play, from the log. Direct hits only, not damage over time. Hits that Mesotes or Hallowed Ground nullified count as what that action usually does.":
-    'ダメージ軽減量は、自分への防御や必殺剣・地天、味方へのファランクス、敵へのホリッドロアなど、プレイヤーの軽減効果で防いだダメージです。ログにある実際のダメージと軽減効果から1ヒットごとに計算します。直接攻撃のみで、継続ダメージは含みません。メソテースやインビンシブルで無効化した攻撃は、そのアクションの通常のダメージとして数えます。',
-  'Only matches with a log can have it taken off.':
-    '除外できるのはログのある試合だけです。',
-  'Over {0} matches found in the log.': 'ログのある{0}試合の集計です。',
-  'Over {0} knockouts found in the log.': 'ログにある戦闘不能{0}回の集計です。',
   Your: '自分',
   Total: '合計',
   Instances: '回数',
   'Per Match': '1試合平均',
   'Per Min': '1分平均',
   'Median {0}\nContrib.': '{0}\nチーム内割合',
-  'Eff. HP Restored\nPer Match': '有効HP回復量\n1試合平均',
-  'Total Shielding\nPer Match': 'バリア付与量\n1試合平均',
-  'Eff. Shielding\nPer Match': '有効バリア量\n1試合平均',
-  'Shield\nEfficiency': 'バリア\n効率',
-  'Absorbed by\nShields Per Match': 'バリアの吸収量\n1試合平均',
-  'Damage into\nShields Per Match': 'バリアへのダメージ\n1試合平均',
-  'Dmg. Mitigated\nPer Match': 'ダメージ軽減量\n1試合平均',
-  'Recuperate\nUnused': '快気\n未使用',
   'Damage Dealt\nPer Kill/Assist': '与ダメージ\nキル/アシスト毎',
   'Damage Dealt\nPer Life': '与ダメージ\n1デス毎',
   'Damage Taken\nPer Life': '被ダメージ\n1デス毎',
@@ -304,7 +250,6 @@ const ja: Record<string, string> = {
   'Kill\nParticipation': 'キル\n関与率',
 
   // Records
-  'View match details': '試合の詳細を見る',
   'Most kills': '最多キル',
   'Most deaths': '最多デス',
   'Most assists': '最多アシスト',
@@ -321,6 +266,59 @@ const ja: Record<string, string> = {
   'Lowest winner progress': '勝者の最低進行度',
   'Highest team kill advantage': '最大キル差(味方優勢)',
   'Lowest team kill advantage': '最大キル差(敵優勢)',
+
+  // Settings
+  'PvP Tracker Settings': 'PvP Trackerの設定',
+  Interface: '表示',
+  'Player Links': 'プレイヤーの紐付け',
+  General: '全般',
+  'Column styles': '列の幅',
+  Stretch: '自動',
+  Fixed: '固定',
+  'Tracker Window': '一覧ウィンドウ',
+  'Filter child height': 'フィルターの高さ',
+  'Color scale stat values': '数値を高低で色分けする',
+  'Match Details Window': '試合の詳細ウィンドウ',
+  'Show background image': '背景画像を表示',
+  'Always show player team on left': '自分のチームを常に左に表示',
+  'Anchor team stats': 'チーム合計を固定',
+  'Team stat rows will not be affected by sorting.':
+    '並べ替えてもチーム合計の行は動きません。',
+  'Team row alpha': 'チーム行の濃さ',
+  'Player row alpha': 'プレイヤー行の濃さ',
+  Colors: '色',
+  Headers: '見出し',
+  Favorites: 'お気に入り',
+  Draws: '引き分け',
+  'Player Team': '自分のチーム',
+  'Enemy Team': '敵のチーム',
+  Tank: 'タンク',
+  Healer: 'ヒーラー',
+  Melee: '近接',
+  Ranged: '遠隔物理',
+  Caster: '遠隔魔法',
+  'High stat': '高い数値',
+  'Low stat': '低い数値',
+  'Player row text': 'プレイヤー行の文字',
+  'Team row text': 'チーム行の文字',
+  'Reset to Defaults': '初期設定に戻す',
+  'Revert Changes': '変更を取り消す',
+  'Colors will lock in after this window is closed.':
+    'このウィンドウを閉じると色が確定します。',
+  'Enable player linking': 'プレイヤーの紐付けを使う',
+  'Enable combining of player stats with different aliases linked with the same unique character or player.':
+    '同じキャラクターやプレイヤーに紐付けた別の名前の成績をまとめます。',
+  'Enable manual linking': '手動の紐付けを使う',
+  'Use the manual tab to create player links by hand, such as for your own name changes or known alt characters.\n\nEnter format as <player name> <home world>':
+    '名前を変えたときやサブキャラクターなどを、手動で紐付けられます。\n\n「プレイヤー名 ホームワールド」の形で入力してください。',
+  'Enter main player': 'メインのプレイヤー',
+  'Enter linked player': '紐付けるプレイヤー',
+  IS: '同じ',
+  'IS NOT': '別人',
+  'Add Link': '紐付けを追加',
+  Save: '保存',
+  'Saved!': '保存しました',
+  Cancel: 'キャンセル',
 
   // Graphs
   'No ranked matches for given filters.':
@@ -351,8 +349,6 @@ const ja: Record<string, string> = {
   Wasted: '無駄',
   'Absorbed\nper Use': '1回の\n吸収量',
   'Absorbed\nper Guard': '防御1回の\n軽減量',
-  'Average damage prevented by each Guard, including unused ones.\n\nCalculated per hit from the damage that got through. Direct hits only, no damage over time. From the log.':
-    '防御1回で防いだダメージの平均です。攻撃を受けなかった防御も含みます。\n\n実際に受けたダメージから1ヒットごとに計算しています。直接攻撃のみで、継続ダメージは含みません。ログから集計しています。',
   "The Warden's Paean: didn't remove or block anything.\nRadiant Aegis: the barrier ran out before it was used up.":
     '時神のピーアン: 弱体効果を解除も無効化もしなかった回数です。\n守りの光: バリアを使い切る前に効果が切れた回数です。',
   'Radiant Aegis: average damage absorbed by the barrier, without the 25% damage reduction.':
@@ -368,7 +364,6 @@ const ja: Record<string, string> = {
 
   // Timeline
   'Reading the log...': 'ログを読み込み中...',
-  'No log for this match': 'この試合のログはありません',
   'Timeline incomplete due to duty joined in progress.':
     '途中参加のため、タイムラインは不完全です。',
   Filters: 'フィルター',
@@ -381,37 +376,21 @@ const ja: Record<string, string> = {
   'On Cast': '使用時',
   'On Impact': '命中時',
   'MP and Guard': 'MPと防御',
-  "Show each player's MP and Guard availability when they were knocked out.\n\nFrom the log. MP is the last value seen while the player was still alive; orange means at least one Recuperate (2,500 MP) went unused. A faded Guard icon means Guard was still on its 30s cooldown.":
-    '戦闘不能になったときのMPと、防御を使えたかどうかを表示します。\n\nログから取得しています。MPは生存中の最後の値で、オレンジ色は快気(2,500MP)を1回以上使えたことを示します。防御のアイコンが薄いときは、30秒のリキャスト中でした。',
   Knockouts: '戦闘不能',
   'Limit Breaks': 'リミットブレイク',
   'Map Events': '試合の進行',
   'Limit Break Uses': 'リミットブレイクの使用',
   'Limit Break Affected': 'リミットブレイクの対象',
   Defensives: '防御アクション',
-  "Defensive cooldowns: Guardian, the Warden's Paean, Heart of Corundum, Chiten and so on. From the log.":
-    'ガーディアン、時神のピーアン、ハート・オブ・コランダム、必殺剣・地天などの防御アクション。ログから取得しています。',
   'Crowd Control': '行動妨害',
-  'Any action that landed a stun, silence, deep freeze, transformation, knockback or draw-in on an enemy. From the log.':
-    '敵にスタン、沈黙、氷結、変身、ノックバック、引き寄せを与えたアクション。ログから取得しています。',
   'Bind and Heavy': 'バインドとヘヴィ',
   'Any action that landed a bind or heavy on an enemy.':
     '敵にバインドかヘヴィを与えたアクション。',
   'Guard and Purify': '防御と浄化',
   'Guard Cracks': '防御の弱体化',
-  'Shield Smite or Chain Stratagem used on an enemy in Guard, which halves what the Guard takes off. From the log.':
-    '防御中の敵にシールドスマイトか連環計を使い、防御の軽減効果を半減させた場面。ログから取得しています。',
   Amplifications: '与ダメージ上昇',
-  'Actions that raise the damage allies deal, and who got it: Expedient, Embolden, Saber Dance, Dance of the Dawn and Star Prism. From the log.':
-    '味方の与ダメージを上げるアクションと、その対象。疾風怒濤の計、エンボルデン、剣の舞い、暁の舞い、スタープリズムです。ログから取得しています。',
   Vulnerabilities: '被ダメージ上昇',
-  'Any action that landed a debuff raising the damage an enemy takes: Shield Smite, Onslaught, Chain Stratagem, Toxikon, Dokumori and so on. From the log.':
-    'シールドスマイト、オンスロート、連環計、トキシコン、毒盛の術など、敵の被ダメージを上げたアクション。ログから取得しています。',
   'Arena Events': 'ステージのギミック',
-  "The arena's own events: eruptions and bomb cores picked up on the Volcanic Heart, turbulence on Cloud Nine, the pneumatic parade on the Clockwork Castletown, and heat waves and sandpit creatures on the Red Sands. From the plugin.":
-    'ステージごとのギミック。ヴォルカニック・ハートの噴火とボム、クラウドナインの乱気流、東方絡繰御殿のからくり、レッド・サンズの灼熱波と流砂の魔物です。プラグインから取得しています。',
-  'A medicine kit picked up off the ground. Only matches from the plugin have these.':
-    '拾われたメディカルキット。プラグインの試合だけにあります。',
   'The match has ended...': '試合が終了しました...',
   '{0} is victorious!': '{0}の勝利！',
   'Overtime has started.': '延長戦が始まりました。',
@@ -421,7 +400,6 @@ const ja: Record<string, string> = {
   'The winds whip and churn!': '乱気流が発生した！',
   'The pneumatic parade is underway!': 'からくりの行進が始まった！',
   'The desert heat intensifies!': '灼熱波が発生した！',
-  'Special map event occurred': 'ステージのギミックが発生',
 
   // Sentences about players
   '{0} knocked out {1}': '{0} が {1} を倒した',
@@ -437,11 +415,8 @@ const ja: Record<string, string> = {
   '+{0}% damage taken': '被ダメージ+{0}％',
   '+{0}% damage dealt': '与ダメージ+{0}％',
   'Guard was ready.': '防御を使えました。',
-  'Guard was used {0}s before the knockout.':
-    '戦闘不能の{0}秒前に防御を使いました。',
   'Guard was on cooldown: {0}s left (used {1}s before the knockout).':
     '防御はリキャスト中でした。残り{0}秒(戦闘不能の{1}秒前に使用)。',
-  'MP when knocked out: {0} / 10,000.': '戦闘不能時のMP: {0} / 10,000',
 
   // Arena events
   Eruption: '噴火',
@@ -460,16 +435,13 @@ const ja: Record<string, string> = {
   'The pneumatic parade begins.': 'からくりの行進が始まった。',
   'Clockwork Yojimbo': 'からくり用心棒',
   'The clockwork yojimbo struck.': 'からくり用心棒が斬りつけた。',
-  'The clockwork yojimbo cut {0} .': 'からくり用心棒が {0} を斬った。',
   'Clockwork Onmyoji': 'からくり陰陽師',
   'The clockwork onmyoji gazed.': 'からくり陰陽師がにらんだ。',
-  'The clockwork onmyoji shrank {0} .': 'からくり陰陽師が {0} を小さくした。',
   'A heat wave begins: geysers at the sandpits for 40s.':
     '灼熱波が発生。流砂から40秒間、間欠泉が噴き出す。',
   'Red Sands Antlion': 'アントリオン',
   'An antlion rose from the sandpit and caught nobody.':
     'アントリオンが流砂から現れたが、誰も捕まらなかった。',
-  'An antlion devoured {0} .': 'アントリオンが {0} を捕食した。',
   Sabotender: 'サボテンダー',
   "A sabotender's 100,000 Needles hit nobody.":
     'サボテンダーの針十万本は誰にも当たらなかった。',
@@ -478,11 +450,67 @@ const ja: Record<string, string> = {
   Acutender: '鍼治療のサボテンダー',
   'An acutender shielded nobody.':
     '鍼治療のサボテンダーのバリアは誰にも付かなかった。',
-  'An acutender shielded {0} .':
-    '鍼治療のサボテンダーが {0} にバリアを付けた。',
   'Trick Floor': 'どんでん返し',
   'A trick floor flipped.': 'どんでん返しが作動した。',
-  'A trick floor flipped under {0} .': '{0} の足元でどんでん返しが作動した。',
+
+  // Notes
+  'Average damage prevented by each Guard, including unused ones.\n\nCalculated per hit from the damage that got through. Direct hits only, no damage over time.':
+    '防御1回で防いだダメージの平均です。攻撃を受けなかった防御も含みます。\n\n実際に受けたダメージから1ヒットごとに計算しています。直接攻撃のみで、継続ダメージは含みません。',
+  "Defensive cooldowns: Guardian, the Warden's Paean, Heart of Corundum, Chiten and so on.":
+    'ガーディアン、時神のピーアン、ハート・オブ・コランダム、必殺剣・地天などの防御アクション。',
+  'Any action that landed a stun, silence, deep freeze, transformation, knockback or draw-in on an enemy.':
+    '敵にスタン、沈黙、氷結、変身、ノックバック、引き寄せを与えたアクション。',
+  'Shield Smite or Chain Stratagem used on an enemy in Guard, which halves what the Guard takes off.':
+    '防御中の敵にシールドスマイトか連環計を使い、防御の軽減効果を半減させた場面。',
+  'Actions that raise the damage allies deal, and who got it: Expedient, Embolden, Saber Dance, Dance of the Dawn and Star Prism.':
+    '味方の与ダメージを上げるアクションと、その対象。疾風怒濤の計、エンボルデン、剣の舞い、暁の舞い、スタープリズムです。',
+  'Any action that landed a debuff raising the damage an enemy takes: Shield Smite, Onslaught, Chain Stratagem, Toxikon, Dokumori and so on.':
+    'シールドスマイト、オンスロート、連環計、トキシコン、毒盛の術など、敵の被ダメージを上げたアクション。',
+  'Adds shielding, effective HP restored and damage mitigated, with extra options. Right-click the table header to also show healing reduced.':
+    'バリア、有効HP回復量、ダメージ軽減量とその設定を追加します。回復阻害量は表の見出しを右クリックすると表示できます。',
+  "The arena's own events: eruptions and bomb cores picked up on the Volcanic Heart, turbulence on Cloud Nine, the pneumatic parade on the Clockwork Castletown, and heat waves and sandpit creatures on the Red Sands.":
+    'ステージごとのギミック。ヴォルカニック・ハートの噴火とボム、クラウドナインの乱気流、東方絡繰御殿のからくり、レッド・サンズの灼熱波と流砂の魔物です。',
+  'The clockwork yojimbo cut {0}.': 'からくり用心棒が {0} を斬った。',
+  'The clockwork onmyoji shrank {0}.': 'からくり陰陽師が {0} を小さくした。',
+  'An antlion devoured {0}.': 'アントリオンが {0} を捕食した。',
+  'An acutender shielded {0}.': '鍼治療のサボテンダーが {0} にバリアを付けた。',
+  'A trick floor flipped under {0}.': '{0} の足元でどんでん返しが作動した。',
+  'A medicine kit picked up off the ground.': '拾われたメディカルキット。',
+  "Show each player's MP and Guard availability when they were knocked out.":
+    '戦闘不能になったときのMPと、防御を使えたかどうかを表示します。',
+  'A special map event has occurred.': 'ステージのギミックが発生しました。',
+  'MP when knocked out: {0} / 10000.': '戦闘不能時のMP: {0} / 10000',
+  "A sabotender's 100,000 Needles hit {0}.":
+    'サボテンダーの針十万本が {0} に命中。',
+  'This is calculated from discrepancies from the scoreboard and will includes DoTs, HoTs, reflected damage (e.g. Chiten), actions that land after the scoreboard calculates, sources of damage/healing that the server does not tell the client about and data missing from incomplete match recordings.\n\nRESEARCH NOTES: \n* Sacred Claim heals are attributed to the targeted players on the scoreboard. \n* HoTs and DoTs will only be counted if the source player is alive. \n* Medkits are not counted.\n* Sole Survivor is not counted. Also will count twice per proc for HP and MP gain.\n* Everlasting Flight heal will not have a source if the SMN dies before it expires.':
+    'スコアボードとの差から計算しています。継続ダメージ、継続回復、必殺剣・地天などの反射ダメージ、スコアの集計後に当たったアクション、サーバーから通知されないダメージや回復、途中までしか記録されていない試合の不足分が含まれます。\n\n調査メモ:\n* セイクレッドクレイムの回復は、スコアボードでは対象のプレイヤーの分になります。\n* 継続回復と継続ダメージは、使用者が生きている間だけ数えられます。\n* メディカルキットは数えられません。\n* ソウルサバイバーは数えられません。また、HPとMPの回復は発動ごとに2回数えられます。\n* 不死鳥の翼の回復は、召喚士が効果中に倒されると使用者が分からなくなります。',
+  'Total\nMP Drain': '合計\nMP減少量',
+  'Average\nMP Drain': '平均\nMP減少量',
+  'Total\nMP Gain': '合計\nMP回復量',
+  'Average\nMP Gain': '平均\nMP回復量',
+  '{0} WINS': '{0}の勝利',
+  Settings: '設定',
+  'Records marked with an asterisk (*) not all matches are eligible for.':
+    '*の付いた記録は、一部の試合が対象外です。',
+  Spectated: '観戦',
+  'Spectated Matches': '観戦した試合',
+  '({0}x, {1} of {2} each)': '({0}回、1回あたり{2}のうち{1})',
+  '{0} of {1}': '{1}のうち{0}',
+  'Barriers absorbed {0} damage for this player.':
+    'このプレイヤーが受けたダメージのうち、{0}をバリアが吸収しました。',
+  'Includes healing from Recuperate and Standard-issue Elixir, which every job has.\n\nHover HP Restored for a breakdown.':
+    '全ジョブ共通の「快気」と「軍用エリクサー」の回復を含めます。\n\nHP回復量にカーソルを合わせると内訳が出ます。',
+  'HP Restored minus overhealing.\n\nBased on the HP your client had for the target when the heal landed, so it can be off by a few percent.':
+    'HP回復量からオーバーヒールを除いた値です。\n\n回復した時点で自分のゲームに表示されていた対象のHPから計算するため、数％の誤差が出ることがあります。',
+  'Including stats for:': '集計に含まれる名前:',
+  'Right-click table header for column options.':
+    '表の見出しを右クリックすると、列の表示を切り替えられます。',
+  'Inherit from player filter': 'プレイヤーのフィルターに合わせる',
+  'Will only include stats for players who match all conditions of the player filter.':
+    'プレイヤーのフィルターの条件をすべて満たすプレイヤーだけを集計します。',
+  'Include stats from:': '集計対象:',
+  'Comma separate multiple players.': '複数のプレイヤーはコンマで区切ります。',
+  'Total players:   {0}': 'プレイヤー数: {0}',
 
   // Replay
   'No replay for this match.': 'この試合のリプレイはありません。',

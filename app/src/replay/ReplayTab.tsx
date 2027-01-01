@@ -16,6 +16,7 @@ import {
 import { api } from '../api';
 import { ImButton, ImCheckbox, ImCombo, ImTabBar } from '../stats/imgui';
 import { CC, matchDuration, startOfMatch } from '../stats/match';
+import { getSettings } from '../stats/settings';
 import { trackPointer } from '../utils';
 import CrystalGauge from './CrystalGauge';
 import { SELECT, gaugeOf } from './draw';
@@ -204,7 +205,10 @@ const SelectedPlayer = ({ actor, t }: { actor: Actor; t: number }) => {
     );
   return (
     <div className="leading-4">
-      <span style={{ color: CC.yellow }}>{actor.name}</span> · MP {state.mp}
+      <span style={{ color: getSettings().colors.localPlayer }}>
+        {actor.name}
+      </span>{' '}
+      · MP {state.mp}
       {gauge !== undefined &&
         ` · ${tr('Limit gauge')} ${Math.round(gauge * 100)}%`}
       <div style={{ color: CC.grey }}>

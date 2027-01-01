@@ -4,7 +4,8 @@ import { useState, type ReactNode } from 'react';
 import Chart from './Chart';
 import { Knockout, LimitBreak } from './describe';
 import { ActionIcon, ImCheckbox, JobIcon } from './imgui';
-import { alignLogDeaths, useFlag } from './log';
+import { alignLogDeaths } from './log';
+import { useFlag } from './settings';
 import {
   CC,
   findPlayer,

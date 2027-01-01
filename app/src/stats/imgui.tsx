@@ -51,16 +51,16 @@ export const Phrase = ({
   text: string;
   parts: ReactNode[];
 }) => (
-  <span className="inline-flex flex-wrap items-center gap-1">
+  <span className="inline-flex flex-wrap items-center whitespace-pre-wrap">
     {t(text, ...parts.map((_, i) => `{${i}}`))
       .split(/(\{\d\})/)
-      .filter((piece) => piece.trim())
+      .filter(Boolean)
       .map((piece) => {
         const index = /^\{(\d)\}$/.exec(piece)?.[1];
-        return index ? (
-          <Fragment key={piece}>{parts[Number(index)]}</Fragment>
-        ) : (
-          <span key={piece}>{piece.trim()}</span>
+        return (
+          <Fragment key={piece}>
+            {index ? parts[Number(index)] : <span>{piece}</span>}
+          </Fragment>
         );
       })}
   </span>
@@ -238,7 +238,10 @@ export const ImCombo = <T extends string>({
   label?: (option: T) => string;
   width?: number | string;
 }) => (
-  <span className="im-combo" style={{ width }}>
+  <span
+    className={`im-combo${typeof width === 'number' ? ' shrink-0' : ''}`}
+    style={{ width }}
+  >
     <select
       value={value}
       onChange={(e) => {
@@ -281,6 +284,64 @@ export const ImInput = ({
     onChange={(e) => onChange(e.target.value)}
     onKeyDown={({ key }) => key === 'Enter' && onEnter?.()}
   />
+);
+
+export const ImSlider = ({
+  value,
+  onChange,
+  min,
+  max,
+  step = 1,
+  label,
+  width,
+}: {
+  value: number;
+  onChange: (value: number) => void;
+  min: number;
+  max: number;
+  step?: number;
+  label: string;
+  width: number | string;
+}) => (
+  <label className="im-slider">
+    <span className="im-slider-bar" style={{ width }}>
+      <input
+        type="range"
+        {...{ value, min, max, step }}
+        onChange={(e) => onChange(Number(e.target.value))}
+      />
+      <span>{step < 1 ? value.toFixed(3) : value}</span>
+    </span>
+    {t(label)}
+  </label>
+);
+
+/** Buttons under a long list, for the pages before and after. */
+export const Pager = ({
+  page,
+  size,
+  total,
+  onChange,
+}: {
+  page: number;
+  size: number;
+  total: number;
+  onChange: (page: number) => void;
+}) => (
+  <div className="flex justify-between mt-1" style={{ height: 22 }}>
+    <span>
+      {page > 0 && (
+        <ImButton onClick={() => onChange(page - 1)}>
+          {t('Previous {0}', size)}
+        </ImButton>
+      )}
+    </span>
+    {(page + 1) * size < total && (
+      <ImButton onClick={() => onChange(page + 1)}>
+        {t('Next {0}', size)}
+      </ImButton>
+    )}
+  </div>
 );
 
 export const ImTabBar = <T extends string>({
@@ -394,14 +455,32 @@ export type ImColumn<T> = {
   stretch?: boolean;
   render: (row: T) => ReactNode;
   sort?: (row: T) => number | string | undefined;
+  /** If it isn't the value it's sorted by. */
+  csv?: (row: T) => string;
 };
 
-type Sort = { id: string; ascending: boolean };
+export type Sort = { id: string; ascending: boolean };
 
 const compare = (a: string | number, b: string | number) =>
   typeof a === 'string' || typeof b === 'string'
     ? String(a).localeCompare(String(b))
     : a - b;
+
+export const sortRows = <T,>(
+  rows: T[],
+  columns: ImColumn<T>[],
+  sort: Sort | undefined,
+  isPinned: (row: T) => boolean = () => false,
+) => {
+  const valueOf = columns.find((c) => c.id === sort?.id)?.sort;
+  if (!sort || !valueOf) return rows;
+  const direction = sort.ascending ? 1 : -1;
+  const body = rows
+    .filter((row) => !isPinned(row))
+    .map((row) => ({ row, value: valueOf(row) ?? -Infinity }))
+    .sort((a, b) => direction * compare(a.value, b.value));
+  return [...rows.filter(isPinned), ...body.map(({ row }) => row)];
+};
 
 const useHiddenColumns = (tableId: string) => {
   const key = `ccstats.cols.${tableId}`;
@@ -425,12 +504,16 @@ export const ImTable = <T,>({
   rowStyle,
   onRowClick,
   onRowContextMenu,
-  isPinned = () => false,
+  isPinned,
   defaultSort,
+  sort: chosenSort,
+  onSort,
   sortable = true,
   header = true,
   borders = false,
   hoverRows = false,
+  stretch = false,
+  freeze = false,
   style = { width: '100%' },
 }: {
   tableId: string;
@@ -443,13 +526,22 @@ export const ImTable = <T,>({
   /** Rows to keep above the sorted ones. */
   isPinned?: (row: T) => boolean;
   defaultSort?: Sort;
+  /** If the page sorts the rows itself. */
+  sort?: Sort;
+  onSort?: (sort: Sort | undefined) => void;
   sortable?: boolean;
   header?: boolean;
   borders?: boolean;
   hoverRows?: boolean;
+  /** All columns share the space. */
+  stretch?: boolean;
+  /** Keeps the first column in view. */
+  freeze?: boolean;
   style?: CSSProperties;
 }) => {
-  const [sort, setSort] = useState(defaultSort);
+  const [ownSort, setOwnSort] = useState(defaultSort);
+  const sort = onSort ? chosenSort : ownSort;
+  const setSort = onSort ?? setOwnSort;
   const [menu, setMenu] = useState<Position>();
   const { hidden, setHidden } = useHiddenColumns(tableId);
 
@@ -457,16 +549,13 @@ export const ImTable = <T,>({
     !c.fixed && (hidden[c.id] ?? c.optional ?? false);
   const visible = columns.filter((c) => !isHidden(c));
 
-  const sorted = useMemo(() => {
-    const valueOf = columns.find((c) => c.id === sort?.id)?.sort;
-    if (!sort || !valueOf) return rows;
-    const direction = sort.ascending ? 1 : -1;
-    const body = rows
-      .filter((row) => !isPinned(row))
-      .map((row) => ({ row, value: valueOf(row) ?? -Infinity }))
-      .sort((a, b) => direction * compare(a.value, b.value));
-    return [...rows.filter(isPinned), ...body.map(({ row }) => row)];
-  }, [rows, sort, columns]);
+  const sorted = useMemo(
+    () => (onSort ? rows : sortRows(rows, columns, sort, isPinned)),
+    [rows, sort, columns],
+  );
+  const totalWidth = visible.reduce((sum, c) => sum + (c.width ?? 0), 0);
+  const widthOf = (c: ImColumn<T>) =>
+    stretch ? `${((c.width ?? 0) / totalWidth) * 100}%` : c.width;
 
   const sortBy = ({ id, sort: value }: ImColumn<T>) => {
     if (!sortable || !value) return;
@@ -476,8 +565,8 @@ export const ImTable = <T,>({
   return (
     <>
       <table
-        className={`im-table${sortable ? ' im-sortable' : ''}${borders ? ' im-borders' : ''}`}
-        style={style}
+        className={`im-table${sortable ? ' im-sortable' : ''}${borders ? ' im-borders' : ''}${freeze ? ' im-freeze' : ''}`}
+        style={stretch ? { ...style, width: '100%' } : style}
       >
         {!header && (
           <colgroup>
@@ -503,7 +592,7 @@ export const ImTable = <T,>({
                   style={{
                     textAlign: c.align ?? 'right',
                     minWidth: c.width,
-                    width: c.stretch ? undefined : c.width,
+                    width: c.stretch ? undefined : widthOf(c),
                   }}
                   onClick={() => sortBy(c)}
                 >

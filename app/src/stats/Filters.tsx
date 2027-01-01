@@ -26,6 +26,7 @@ import {
   ImInput,
 } from './imgui';
 import { ARENA_NAMES, arenaName, jobName, JOBS, ROLES } from './match';
+import { useSettings } from './settings';
 
 const COLLAPSED_KEY = 'ccstats.filtersCollapsed';
 
@@ -222,6 +223,7 @@ const Tags = ({ filters, change }: Props) => (
 
 const Filters = (props: Props) => {
   const { filters, change } = props;
+  const { filterHeight } = useSettings();
   const [collapsed, setCollapsed] = useState(
     () => localStorage.getItem(COLLAPSED_KEY) === 'true',
   );
@@ -315,7 +317,7 @@ const Filters = (props: Props) => {
       {!collapsed && (
         <div
           className="im-child shrink-0 !p-1"
-          style={{ height: 250, overflowY: 'scroll' }}
+          style={{ height: filterHeight, overflowY: 'scroll' }}
         >
           <table className="im-table im-borders im-filters w-full">
             <tbody>

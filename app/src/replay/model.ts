@@ -9,13 +9,13 @@ import type {
   TeamName,
 } from '../types';
 import {
-  CC,
   getJob,
   isLocal,
   jobOrder,
   matchPlayers,
   teamColor,
 } from '../stats/match';
+import { DEFAULT_COLORS } from '../stats/settings';
 import { arenaOf, type Arena } from './arena';
 import { hasIcon } from './icons';
 import { kitsOf, type Kit } from './kits';
@@ -54,11 +54,11 @@ const CLASS_JOBS: Partial<Record<number, string>> = {
 
 /** The enemy red is too dark for text and thin bars. */
 const TEXT_COLORS: Partial<Record<string, string>> = {
-  [CC.enemyTeam]: '#ff6b5e',
+  [DEFAULT_COLORS.enemyTeam]: '#ff6b5e',
 };
 const BAR_COLORS: Partial<Record<string, string>> = {
-  [CC.playerTeam]: '#1e9bff',
-  [CC.enemyTeam]: '#ee3030',
+  [DEFAULT_COLORS.playerTeam]: '#1e9bff',
+  [DEFAULT_COLORS.enemyTeam]: '#ee3030',
 };
 
 export type Status = Span & {

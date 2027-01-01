@@ -1,5 +1,5 @@
 import { t } from '../lang';
-import type { MatchStats, Kill, Match, MatchPlayer, TeamName } from '../types';
+import type { MatchStats, Match, MatchPlayer, TeamName } from '../types';
 import { useMemo, type ReactNode } from 'react';
 import {
   boardOf,
@@ -11,20 +11,15 @@ import {
 import { HelpMarker, Hover, ImCheckbox, ImTable, type ImColumn } from './imgui';
 import {
   addTotals,
-  alignLogDeaths,
   applyOptions,
-  deathStats,
-  LOG_NOTES,
   NO_SHIELDS,
   NO_TOTALS,
-  useFlag,
   type LogOptions,
   type PlayerLog,
 } from './log';
 import {
   aliasOf,
   arenaName,
-  CC,
   isLocal,
   jobOrder,
   localDateTimeLong,
@@ -37,6 +32,7 @@ import {
   timeSpan,
   withAlpha,
 } from './match';
+import { getSettings, useFlag, useSettings } from './settings';
 import type { TabProps } from './view';
 
 type Values = Board & typeof NO_TOTALS;
@@ -49,7 +45,6 @@ type Row = {
   teamValues: Values;
   derived: ReturnType<typeof derived>;
   log?: PlayerLog | undefined;
-  deaths: ReturnType<typeof deathStats>;
 };
 
 type Options = LogOptions & { amplification: boolean; shields: boolean };
@@ -58,7 +53,6 @@ const rowsOf = (
   match: Match,
   /** Undefined for the basic scoreboard. */
   shields: MatchStats['shields'] | undefined,
-  deaths: MatchStats['deaths'],
   options: Options,
 ) =>
   TEAMS.flatMap((team): Row[] => {
@@ -84,7 +78,6 @@ const rowsOf = (
       derived({ ...board, hpRestored: values.hpRestored });
     const board = teamBoard(info);
     const teamValues = valuesOf(board, teamTotals);
-    const names = info.players.map((p) => p.name);
     const players = info.players.map((player): Row => {
       const log = logs.get(player);
       const own = boardOf(player);
@@ -100,7 +93,6 @@ const rowsOf = (
         teamValues,
         derived: derivedOf(own, values),
         log: shields && log,
-        deaths: deathStats(deaths.filter((d) => d.name === player.name)),
       };
     });
     const total: Row = {
@@ -108,7 +100,6 @@ const rowsOf = (
       values: teamValues,
       teamValues,
       derived: derivedOf(board, teamValues),
-      deaths: deathStats(deaths.filter((d) => names.includes(d.name))),
     };
     return [total, ...players];
   });
@@ -119,6 +110,7 @@ type Tip = (row: Row, log: PlayerLog) => ReactNode;
 /** Names with amounts, largest first. */
 const breakdown = (by: Record<string, number>) =>
   Object.entries(by)
+    .filter(([, amount]) => amount >= 0.5)
     .sort(([, a], [, b]) => b - a)
     .map(([name, amount]) => (
       <div key={name}>
@@ -160,62 +152,66 @@ const healedTip: Tip = ({ player }, { healedBy, healedKnown }) => {
   );
 };
 
-const shieldsTip =
-  (what: string): Tip =>
-  (_, { shieldsBy }) => (
+const shieldsTip: Tip = (_, { shieldsBy, totals }) => {
+  const shields = Object.entries(shieldsBy).sort(([, a], [, b]) => b[0] - a[0]);
+  if (!shields.length) return null;
+  return (
     <>
-      <div>{t(what)}</div>
-      {Object.entries(shieldsBy)
-        .filter(([, [given]]) => given > 0)
-        .sort(([, a], [, b]) => b[1] - a[1])
-        .map(([name, [given, effective, casts]]) => (
-          <div key={name}>
-            {name}: {t('{0} absorbed of {1} given', num(effective), num(given))}
-            {casts > 0 &&
-              ` ${t(
-                casts === 1
-                  ? '({0} cast, {1} of {2} each)'
-                  : '({0} casts, {1} of {2} each)',
-                casts,
-                num(effective / casts),
-                num(given / casts),
-              )}`}
-          </div>
-        ))}
-    </>
-  );
-
-const amountsTip =
-  (
-    what: string,
-    key: 'mitigatedBy' | 'healingReducedBy' | 'healedEffectiveBy',
-  ): Tip =>
-  (_, log) => (
-    <>
-      <div>{t(what)}</div>
-      {breakdown(log[key])}
-    </>
-  );
-
-const effectiveTip: Tip = (_, { healedBy, healedEffectiveBy }) => (
-  <>
-    <div>{t('HP this player restored, without the overheal.')}</div>
-    {Object.keys(healedBy)
-      .sort((a, b) => (healedEffectiveBy[b] ?? 0) - (healedEffectiveBy[a] ?? 0))
-      .map((name) => (
+      {shields.map(([name, [given, effective, times]]) => (
         <div key={name}>
-          {name}: {num(healedEffectiveBy[name] ?? 0)} / {num(healedBy[name])}
+          {name}: {t('{0} absorbed of {1} given', num(effective), num(given))}
+          {times > 0 &&
+            ` ${t(
+              '({0}x, {1} of {2} each)',
+              times,
+              num(effective / times),
+              num(given / times),
+            )}`}
         </div>
       ))}
-  </>
-);
+      <div>
+        {t(
+          'Barriers absorbed {0} damage for this player.',
+          num(totals.absorbed),
+        )}
+      </div>
+    </>
+  );
+};
+
+const amountsTip =
+  (key: 'mitigatedBy' | 'healingReducedBy'): Tip =>
+  (_, log) => {
+    const lines = breakdown(log[key]);
+    return lines.length > 0 && lines;
+  };
+
+const effectiveTip: Tip = (_, { healedBy, healedEffectiveBy }) => {
+  const names = Object.keys(healedEffectiveBy).sort(
+    (a, b) => (healedEffectiveBy[b] ?? 0) - (healedEffectiveBy[a] ?? 0),
+  );
+  return (
+    names.length > 0 &&
+    names.map((name) => (
+      <div key={name}>
+        {name}:{' '}
+        {t('{0} of {1}', num(healedEffectiveBy[name]), num(healedBy[name]))}
+      </div>
+    ))
+  );
+};
 
 const NOTES = {
-  mpOnDeath:
-    'MP and Guard at each knockout come from the log. MP is the ' +
-    'last value seen while the player was still alive; orange means at least ' +
-    'one Recuperate (2,500 MP) went unused. A faded Guard icon means Guard was ' +
-    'still on its 30s cooldown.',
+  advanced:
+    'Adds shielding, effective HP restored and damage mitigated, with extra ' +
+    'options. Right-click the table header to also show healing reduced.',
+  guard: 'Includes damage prevented by Guard, which every job has.',
+  recuperate:
+    'Includes healing from Recuperate and Standard-issue Elixir, which every ' +
+    'job has.\n\nHover HP Restored for a breakdown.',
+  hpEffective:
+    'HP Restored minus overhealing.\n\nBased on the HP your client had for ' +
+    'the target when the heal landed, so it can be off by a few percent.',
   amplification:
     "Adds the extra damage other players dealt because of this player's " +
     'buffs and debuffs, like Toxikon, Chain Stratagem, Embolden or Frontline ' +
@@ -250,8 +246,11 @@ const columnsOf = (
   shares: boolean,
   advanced: boolean,
 ): Column[] => {
-  const colorOf = ({ player }: Row) =>
-    player && isLocal(match, player) ? CC.yellow : CC.white;
+  const { localPlayer, playerRowText, teamRowText } = getSettings().colors;
+  const colorOf = ({ player }: Row) => {
+    if (!player) return teamRowText;
+    return isLocal(match, player) ? localPlayer : playerRowText;
+  };
   const text = (row: Row, content: ReactNode) => (
     <span style={{ color: colorOf(row) }}>{content}</span>
   );
@@ -332,51 +331,29 @@ const columnsOf = (
     ...(advanced
       ? [
           note(
-            stat('hpEffective', 'Effective HP\nRestored', 90, {
+            stat('hpEffective', 'Effective HP\nRestored', 85, {
               tip: effectiveTip,
             }),
-            'HP Restored minus overhealing.',
+            NOTES.hpEffective,
           ),
           note(
-            stat('given', 'Total\nShielding', 70, {
-              tip: shieldsTip(
-                'All shield this player cast, on anyone, whether or not it absorbed anything.',
-              ),
-            }),
+            stat('given', 'Total\nShielding', 70, { tip: shieldsTip }),
             NOTES.given,
           ),
           note(
-            stat('effective', 'Effective\nShielding', 75, {
-              tip: shieldsTip(
-                'Damage absorbed by shields this player cast, on anyone.',
-              ),
-            }),
+            stat('effective', 'Effective\nShielding', 70, { tip: shieldsTip }),
             'Damage absorbed by barriers the player cast on anyone.',
           ),
           note(
-            stat('absorbed', 'Absorbed\nby Shields', 70, { optional: true }),
-            'Damage that barriers from anyone absorbed for this player.',
-          ),
-          note(
-            stat('blocked', 'Damage into\nShields', 75, { optional: true }),
-            'Damage this player dealt that enemy barriers absorbed.',
-          ),
-          note(
-            stat('mitigated', 'Damage\nMitigated', 75, {
-              tip: amountsTip(
-                "Damage prevented by this player's damage reductions, on anyone.",
-                'mitigatedBy',
-              ),
+            stat('mitigated', 'Damage\nMitigated', 70, {
+              tip: amountsTip('mitigatedBy'),
             }),
             NOTES.mitigated,
           ),
           note(
-            stat('healingReduced', 'Healing\nReduced', 70, {
+            stat('healingReduced', 'Healing\nReduced', 65, {
               optional: true,
-              tip: amountsTip(
-                "Healing on enemies that this player's healing reductions took away.",
-                'healingReducedBy',
-              ),
+              tip: amountsTip('healingReducedBy'),
             }),
             NOTES.healingReduced,
           ),
@@ -388,53 +365,15 @@ const columnsOf = (
     derivedColumn('damageTakenPerLife', 'Damage Taken\nper Life'),
     derivedColumn('hpRestoredPerLife', 'HP Restored\nper Life'),
     derivedColumn('kda', 'KDA\nRatio', 50, 2),
-    {
-      id: 'mpOnDeath',
-      header: 'Avg. MP\non Death',
-      tip: NOTES.mpOnDeath,
-      width: 70,
-      sort: ({ deaths }) => (deaths.mpDeaths ? deaths.averageMp : -1),
-      render: (row) => {
-        const { averageMp, mpDeaths, recuperate } = row.deaths;
-        return (
-          mpDeaths > 0 && (
-            <Hover
-              tip={t(
-                '{0} of {1} knockouts with enough MP left for a Recuperate.',
-                recuperate,
-                mpDeaths,
-              )}
-            >
-              {text(row, num(averageMp))}
-            </Hover>
-          )
-        );
-      },
-    },
-    {
-      id: 'guardOnDeath',
-      header: 'Guard Ready\non Death',
-      width: 80,
-      sort: ({ deaths: { deaths, guardReady } }) =>
-        deaths ? guardReady / deaths : -1,
-      render: (row) =>
-        row.deaths.deaths > 0 &&
-        text(row, `${row.deaths.guardReady} / ${row.deaths.deaths}`),
-    },
   ];
 };
 
-const NO_KILLS: Kill[] = [];
-
 const Scoreboard = ({
   match,
-  timeline,
   log,
   view: { shares, teamTotals, teams },
   change,
-}: Omit<TabProps, 'timeline'> & {
-  timeline: TabProps['timeline'] | undefined;
-}) => {
+}: Omit<TabProps, 'timeline'>) => {
   const [advanced, setAdvanced] = useFlag('advancedScoreboard');
   const [guard, setGuard] = useFlag('mitigationCountsGuard');
   const [recuperate, setRecuperate] = useFlag('healingCountsRecuperate');
@@ -442,25 +381,23 @@ const Scoreboard = ({
     'damageCountsAmplification',
   );
   const [shields, setShields] = useFlag('damageCountsShields');
+  const { anchorTeamStats, playerRowAlpha, teamRowAlpha, stretchColumns } =
+    useSettings();
   const showLog = Boolean(log) && advanced;
-  const kills = timeline?.kills ?? NO_KILLS;
   const rows = useMemo(
     () =>
-      rowsOf(
-        match,
-        advanced ? log?.shields : undefined,
-        [...alignLogDeaths(kills, log?.deaths ?? []).values()],
-        { guard, recuperate, amplification, shields },
-      ),
-    [match, kills, log, advanced, guard, recuperate, amplification, shields],
+      rowsOf(match, showLog ? log?.shields : undefined, {
+        guard: guard || !showLog,
+        recuperate: recuperate || !showLog,
+        amplification: amplification && showLog,
+        shields: shields && showLog,
+      }),
+    [match, log, showLog, guard, recuperate, amplification, shields],
   );
-  const columns = useMemo(
-    () => columnsOf(match, shares, showLog),
-    [match, shares, showLog],
-  );
+  const columns = columnsOf(match, shares, showLog);
   return (
     <div className="overflow-auto min-h-0">
-      <div className="flex flex-wrap items-center gap-5 mt-4 mb-1.5">
+      <div className="flex items-center gap-5 mt-4 mb-1.5 whitespace-nowrap">
         <HelpMarker text="Right-click table header to show and hide columns including extra metrics." />
         <ImCheckbox
           toggle
@@ -473,45 +410,13 @@ const Scoreboard = ({
           onChange={(on) => change({ teamTotals: on })}
           label="Show team totals"
         />
-        {showLog && (
-          <>
-            <ImCheckbox
-              checked={guard}
-              onChange={setGuard}
-              label="Guard in mitigated"
-              help={LOG_NOTES.guard}
-            />
-            <ImCheckbox
-              checked={amplification}
-              onChange={setAmplification}
-              label="Amplification in Damage Dealt"
-              help={NOTES.amplification}
-            />
-            <ImCheckbox
-              checked={shields}
-              onChange={setShields}
-              label="Include damage to shields"
-              help={NOTES.shieldDamage}
-            />
-            <ImCheckbox
-              checked={recuperate}
-              onChange={setRecuperate}
-              label="Recuperate in HP Restored"
-              help={`${t(LOG_NOTES.recuperate)}\n\n${t('Hover HP Restored for a breakdown.')}`}
-            />
-          </>
-        )}
         <span className="inline-flex gap-2.5">
           {TEAMS.map((team) => (
             <ImCheckbox
               key={team}
               checked={teams[team]}
               onChange={(on) => change({ teams: { ...teams, [team]: on } })}
-              label={
-                <span style={{ color: teamColor(match.localTeam, team) }}>
-                  {t(team)}
-                </span>
-              }
+              label={team}
             />
           ))}
         </span>
@@ -520,21 +425,50 @@ const Scoreboard = ({
             checked={advanced}
             onChange={setAdvanced}
             label="Advanced"
-            help="Adds shielding, effective HP restored and damage mitigated, with extra options. Right-click the table header to also show healing reduced. From the log."
+            help={NOTES.advanced}
           />
         )}
       </div>
+      {showLog && (
+        <div className="flex items-center gap-5 mb-1.5 pl-5 whitespace-nowrap">
+          <ImCheckbox
+            checked={guard}
+            onChange={setGuard}
+            label="Guard in mitigated"
+            help={NOTES.guard}
+          />
+          <ImCheckbox
+            checked={amplification}
+            onChange={setAmplification}
+            label="Amplification in Damage Dealt"
+            help={NOTES.amplification}
+          />
+          <ImCheckbox
+            checked={shields}
+            onChange={setShields}
+            label="Include damage to shields"
+            help={NOTES.shieldDamage}
+          />
+          <ImCheckbox
+            checked={recuperate}
+            onChange={setRecuperate}
+            label="Recuperate in HP Restored"
+            help={NOTES.recuperate}
+          />
+        </div>
+      )}
       <ImTable
         tableId="cc-scoreboard"
         columns={columns}
         rows={rows.filter((r) => teams[r.team] && (teamTotals || r.player))}
         rowKey={({ player, team }) => (player ? aliasOf(player) : team)}
-        isPinned={(row) => !row.player}
+        isPinned={(row) => anchorTeamStats && !row.player}
         defaultSort={{ id: 'name', ascending: true }}
+        stretch={stretchColumns}
         rowStyle={({ player, team }) => ({
           background: withAlpha(
             teamColor(match.localTeam, team),
-            player ? 0.3 : 0.6,
+            player ? playerRowAlpha : teamRowAlpha,
           ),
         })}
       />

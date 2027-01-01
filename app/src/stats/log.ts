@@ -7,7 +7,7 @@ import {
   type Kill,
   type Match,
 } from '../types';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { trust } from '../trust';
 
@@ -34,36 +34,6 @@ export const useLogStats = (matches: Match[], enabled = true) => {
     };
   }, [matches, enabled]);
   return stats;
-};
-
-const FLAGS = {
-  advancedScoreboard: true,
-  showKnockoutResources: true,
-  mitigationCountsGuard: true,
-  healingCountsRecuperate: true,
-  damageCountsAmplification: false,
-  damageCountsShields: false,
-};
-type Flag = keyof typeof FLAGS;
-
-const flagListeners = new Set<() => void>();
-const subscribeToFlags = (listener: () => void) => {
-  flagListeners.add(listener);
-  return () => flagListeners.delete(listener);
-};
-
-/** Saved, and the same in all CC Stats views. */
-export const useFlag = (flag: Flag) => {
-  const key = `ccStats.${flag}`;
-  const value = useSyncExternalStore(subscribeToFlags, () => {
-    const stored = localStorage.getItem(key);
-    return stored === null ? FLAGS[flag] : stored !== '0';
-  });
-  const set = (on: boolean) => {
-    localStorage.setItem(key, on ? '1' : '0');
-    flagListeners.forEach((listener) => listener());
-  };
-  return [value, set] as const;
 };
 
 type LogTotals = {
@@ -208,19 +178,6 @@ export const alignLogDeaths = (kills: Kill[], log: PlayerDeath[]) => {
 export const guardLeft = ({ guardAgo }: PlayerDeath) =>
   guardAgo === undefined ? 0 : Math.max(0, GUARD_RECAST_S - guardAgo);
 
-export const deathStats = (deaths: PlayerDeath[]) => {
-  const mps = deaths.flatMap(({ mp }) => mp ?? []);
-  return {
-    deaths: deaths.length,
-    /** Deaths with an MP reading. */
-    mpDeaths: mps.length,
-    averageMp: mps.reduce((a, b) => a + b, 0) / mps.length,
-    /** With enough MP left for it. */
-    recuperate: mps.filter((mp) => mp >= RECUPERATE_MP).length,
-    guardReady: deaths.filter((d) => d.guardAgo === undefined).length,
-  };
-};
-
 export type KeyAction = {
   /** Epoch ms, the PC's clock. */
   t: number;
@@ -259,24 +216,3 @@ const EXTRA_DAMAGE: Partial<Record<number, number>> = {
 
 /** Of a vulnerability or amplification. */
 export const extraDamage = (status: number) => EXTRA_DAMAGE[status] ?? 10;
-
-export const LOG_NOTES = {
-  shields:
-    'Shield columns come from the log, so only matches with a log ' +
-    'count. Total Shielding is every shield the player cast, on anyone; ' +
-    'Effective Shielding is the part of it that absorbed damage. Pet and ' +
-    'turret shields go to their owner. The game only reports shields in ' +
-    'whole percents of max HP, so a single shield can be off by a few ' +
-    'hundred HP; totals even out.',
-  mitigation:
-    "Damage Mitigated is the damage a player's reductions prevented, on " +
-    'anyone: their own Guard or Chiten, a Phalanx on the party, a Horrid ' +
-    'Roar on an enemy. It is worked out per hit from the damage that got ' +
-    'through and the reductions in play, from the log. Direct hits ' +
-    'only, not damage over time. Hits that Mesotes or Hallowed Ground ' +
-    'nullified count as what that action usually does.',
-  guard: 'Includes damage prevented by Guard, which every job has.',
-  recuperate:
-    'Includes healing from Recuperate and Standard-issue Elixir, which every ' +
-    'job has.',
-};

@@ -3,26 +3,19 @@ import { faCopy } from '@fortawesome/free-solid-svg-icons/faCopy';
 import { faStar } from '@fortawesome/free-solid-svg-icons/faStar';
 import { faTags } from '@fortawesome/free-solid-svg-icons/faTags';
 import FaIcon from './FaIcon';
+import FloatingWindow, { type Size } from './FloatingWindow';
 import { TagsPopup } from './TagsPopup';
 import type { Match, MatchTimeline } from '../types';
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type PointerEvent,
-} from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import ReplayTab from '../replay/ReplayTab';
-import { trackPointer } from '../utils';
 import Actions from './Actions';
 import Graphs from './Graphs';
 import { ImButton, ImTabBar } from './imgui';
 import { useLogStats } from './log';
-import { CC, hasScores } from './match';
+import { hasScores } from './match';
 import MatchHeader from './MatchHeader';
+import { useSettings } from './settings';
 import Scoreboard, { scoreboardCsv } from './Scoreboard';
 import Timeline from './Timeline';
 import { DEFAULT_VIEW, type View } from './view';
@@ -44,8 +37,26 @@ const useTimeline = (id: string) => {
   return timeline;
 };
 
-/** Nothing clickable may be under this. */
-const APP_TITLE_BAR = 24;
+/** Made for 20 more with the rank. */
+const SIZES: Record<Exclude<Tab, 'Scoreboard'>, Size> = {
+  Timeline: { width: 700, height: 680 },
+  Graphs: { width: 975, height: 900 },
+  Replay: { width: 900, height: 800 },
+  Actions: { width: 975, height: 900 },
+};
+const withHeight = (sizes: typeof SIZES, extra: number) => {
+  const taller = ({ width, height }: Size) => ({
+    width,
+    height: height + extra,
+  });
+  return {
+    Timeline: taller(sizes.Timeline),
+    Graphs: taller(sizes.Graphs),
+    Replay: sizes.Replay,
+    Actions: taller(sizes.Actions),
+  };
+};
+const MIN_SIZE = { width: 650, height: 620 };
 
 type Props = {
   match: Match;
@@ -58,9 +69,11 @@ type Props = {
 
 const MatchWindow = ({ match, layer, isOnTop, onFocus, onClose }: Props) => {
   const { id } = match;
+  const { favorite } = useSettings().colors;
   const timeline = useTimeline(id);
   const log = useLogStats(useMemo(() => [match], [match]));
   const stats = log && (log[id] ?? null);
+  const close = useCallback(() => onClose(id), [id, onClose]);
 
   const [tab, setTab] = useState<Tab>(lastTabs.get(id) ?? 'Scoreboard');
   const [replayAt, setReplayAt] = useState<number>();
@@ -70,50 +83,15 @@ const MatchWindow = ({ match, layer, isOnTop, onFocus, onClose }: Props) => {
   const [tagsAt, setTagsAt] = useState<{ x: number; y: number }>();
   const closeTags = useCallback(() => setTagsAt(undefined), []);
   const [collapsed, setCollapsed] = useState(false);
-  const [wide, setWide] = useState(false);
-  const [position, setPosition] = useState({
-    x: Math.max(20, (window.innerWidth - 780) / 2) + layer * 24,
-    y: (window.innerHeight - 900) / 2 + layer * 24,
-  });
-  const ref = useRef<HTMLDivElement>(null);
+  /** The scoreboard is as wide as its columns until it's resized. */
+  const [sizes, setSizes] = useState<Partial<Record<Tab, Size>>>(() =>
+    match.matchType === 'Ranked' ? withHeight(SIZES, 20) : SIZES,
+  );
 
   const openTab = (next: Tab, at?: number) => {
     lastTabs.set(id, next);
     setTab(next);
     setReplayAt(at);
-  };
-  useEffect(() => {
-    if (tab === 'Replay') setWide(true);
-  }, [tab]);
-
-  /** Keeps the title bar on screen, so its buttons can always be clicked. */
-  const moveTo = (x: number, y: number) => {
-    const width = ref.current?.offsetWidth ?? 780;
-    const maxX = Math.max(0, window.innerWidth - width);
-    setPosition({
-      x: Math.max(0, Math.min(x, maxX)),
-      y: Math.max(APP_TITLE_BAR, Math.min(y, window.innerHeight - 30)),
-    });
-  };
-  const refit = () => moveTo(position.x, position.y);
-  useLayoutEffect(refit, [collapsed, wide]);
-  useEffect(() => {
-    window.addEventListener('resize', refit);
-    return () => window.removeEventListener('resize', refit);
-  });
-  useEffect(() => {
-    const onKeyDown = ({ key }: KeyboardEvent) => {
-      if (key === 'Escape' && isOnTop && !collapsed) onClose(id);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [collapsed, id, isOnTop, onClose]);
-
-  const startDrag = (e: PointerEvent) => {
-    if (e.target instanceof Element && e.target.closest('button')) return;
-    const x = e.clientX - position.x;
-    const y = e.clientY - position.y;
-    trackPointer((move) => moveTo(move.clientX - x, move.clientY - y));
   };
 
   const tabs: Tab[] = timeline
@@ -121,8 +99,8 @@ const MatchWindow = ({ match, layer, isOnTop, onFocus, onClose }: Props) => {
         'Scoreboard',
         'Timeline',
         'Graphs',
-        ...(Object.keys(timeline.actions).length ? (['Actions'] as const) : []),
         'Replay',
+        ...(Object.keys(timeline.actions).length ? (['Actions'] as const) : []),
       ]
     : ['Scoreboard', 'Replay'];
 
@@ -139,7 +117,7 @@ const MatchWindow = ({ match, layer, isOnTop, onFocus, onClose }: Props) => {
     }
     const shared = { match, log: stats, view, change };
     if (tab === 'Scoreboard' || !timeline) {
-      return <Scoreboard {...shared} timeline={timeline} />;
+      return <Scoreboard {...shared} />;
     }
     const props = { ...shared, timeline };
     if (tab === 'Graphs') return <Graphs {...props} />;
@@ -149,106 +127,61 @@ const MatchWindow = ({ match, layer, isOnTop, onFocus, onClose }: Props) => {
     );
   };
 
-  const fullWidth = wide ? Math.min(1280, window.innerWidth - 40) : 780;
-  const size = collapsed
-    ? { width: 360 }
-    : {
-        width: fullWidth,
-        height: Math.min(900, window.innerHeight - 40),
-        minWidth: 650,
-        minHeight: 420,
-        resize: 'both' as const,
-      };
-
   return (
-    <div
-      ref={ref}
-      onPointerDownCapture={() => onFocus(match)}
-      className="im-root im-window fixed overflow-hidden"
-      style={{
-        ...size,
-        left: position.x,
-        top: position.y,
-        maxWidth: '98vw',
-        maxHeight: '98vh',
-        zIndex: 50 + layer,
-        boxShadow: '0 8px 30px rgba(0,0,0,0.6)',
-      }}
+    <FloatingWindow
+      title={`${t('Match Details')}: ${id}`}
+      size={sizes[tab]}
+      minSize={MIN_SIZE}
+      layer={layer}
+      isOnTop={isOnTop}
+      onFocus={() => onFocus(match)}
+      onClose={close}
+      onResize={(size) => setSizes({ ...sizes, [tab]: size })}
+      onCollapse={setCollapsed}
     >
-      <div className="im-titlebar" onPointerDown={startDrag}>
-        <button
-          type="button"
-          className="im-titlebar-btn"
-          title={t(collapsed ? 'Expand' : 'Collapse (keeps your place)')}
-          style={{ fontSize: 9 }}
-          onClick={() => setCollapsed(!collapsed)}
+      <MatchHeader match={match}>
+        <ImButton
+          icon
+          tip="Copy CSV to clipboard"
+          onClick={() =>
+            void navigator.clipboard.writeText(
+              scoreboardCsv(match, stats?.shields),
+            )
+          }
         >
-          {collapsed ? '▶' : '▼'}
-        </button>
-        <span
-          className="im-titlebar-title"
-          onDoubleClick={() => setCollapsed(!collapsed)}
+          <FaIcon icon={faCopy.icon} />
+        </ImButton>
+        <ImButton
+          icon
+          tip="Favorite match"
+          style={{ color: match.isBookmarked ? favorite : undefined }}
+          onClick={() =>
+            void api.updateMatches([id], ({ isBookmarked }) => ({
+              isBookmarked: !isBookmarked,
+            }))
+          }
         >
-          {t('Match Details')}: {id}
-        </span>
-        <button
-          type="button"
-          className="im-titlebar-btn"
-          onClick={() => onClose(id)}
+          <FaIcon icon={faStar.icon} />
+        </ImButton>
+        <ImButton
+          icon
+          tip="Set tags"
+          style={{ color: match.tags ? favorite : undefined }}
+          onClick={({ clientX: x, clientY: y }) => setTagsAt({ x, y })}
         >
-          ✕
-        </button>
-      </div>
-      <div
-        className="im-window-body"
-        style={{ display: collapsed ? 'none' : undefined }}
-      >
-        <MatchHeader match={match}>
-          <ImButton
-            icon
-            tip="Copy CSV to clipboard"
-            onClick={() =>
-              void navigator.clipboard.writeText(
-                scoreboardCsv(match, stats?.shields),
-              )
-            }
-          >
-            <FaIcon icon={faCopy.icon} />
-          </ImButton>
-          <ImButton
-            icon
-            tip="Favorite match"
-            style={{ color: match.isBookmarked ? CC.yellow : undefined }}
-            onClick={() =>
-              void api.updateMatches([id], ({ isBookmarked }) => ({
-                isBookmarked: !isBookmarked,
-              }))
-            }
-          >
-            <FaIcon icon={faStar.icon} />
-          </ImButton>
-          <ImButton
-            icon
-            tip="Set tags"
-            style={{ color: match.tags ? CC.yellow : undefined }}
-            onClick={({ clientX: x, clientY: y }) => setTagsAt({ x, y })}
-          >
-            <FaIcon icon={faTags.icon} />
-          </ImButton>
-          {tagsAt && (
-            <TagsPopup match={match} at={tagsAt} onClose={closeTags} />
-          )}
-        </MatchHeader>
-        {hasScores(match) ? (
-          <>
-            <ImTabBar tabs={tabs} active={tab} onChange={openTab} />
-            {renderTab()}
-          </>
-        ) : (
-          t('Post game statistics unavailable.')
-        )}
-      </div>
-    </div>
+          <FaIcon icon={faTags.icon} />
+        </ImButton>
+        {tagsAt && <TagsPopup match={match} at={tagsAt} onClose={closeTags} />}
+      </MatchHeader>
+      {hasScores(match) ? (
+        <>
+          <ImTabBar tabs={tabs} active={tab} onChange={openTab} />
+          {renderTab()}
+        </>
+      ) : (
+        t('Post game statistics unavailable.')
+      )}
+    </FloatingWindow>
   );
 };
 

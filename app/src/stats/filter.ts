@@ -1,6 +1,7 @@
 /** The filters above the tabs, with the plugin's names and rules. */
 import periods from '../data/periods.json';
-import type { Match } from '../types';
+import type { Match, MatchPlayer } from '../types';
+import { isNamed } from './links';
 import {
   aliasOf,
   getJob,
@@ -209,16 +210,15 @@ const hasLocalJob = (match: Match, wanted: string) => {
     : job?.abbr === wanted;
 };
 
-const hasOtherPlayer = (match: Match, f: CCFilters) => {
-  const name = f.otherPlayer.toLowerCase();
-  return matchPlayers(match).some(
-    (p) =>
-      aliasOf(p).toLowerCase().includes(name) &&
-      (f.otherJob === 'Any Job' || p.job === f.otherJob) &&
-      (f.otherSide === 'Any Side' ||
-        (p.team === match.localTeam) === (f.otherSide === 'Teammate')),
-  );
-};
+/** If a player fits the "Player" filter. */
+export const isOtherPlayer = (match: Match, p: MatchPlayer, f: CCFilters) =>
+  isNamed(aliasOf(p), f.otherPlayer.toLowerCase()) &&
+  (f.otherJob === 'Any Job' || p.job === f.otherJob) &&
+  (f.otherSide === 'Any Side' ||
+    (p.team === match.localTeam) === (f.otherSide === 'Teammate'));
+
+const hasOtherPlayer = (match: Match, f: CCFilters) =>
+  matchPlayers(match).some((p) => isOtherPlayer(match, p, f));
 
 /** NaN while it's being typed. */
 const parseDuration = (text: string) => {

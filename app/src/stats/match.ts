@@ -1,6 +1,7 @@
 /** Colors and formats from the PvpStats plugin. */
 import { lang, t } from '../lang';
 import type { Match, MatchPlayer, Rank, TeamName } from '../types';
+import { getSettings, type ColorKey } from './settings';
 
 export const CC = {
   white: '#ffffff',
@@ -9,14 +10,13 @@ export const CC = {
   yellow: '#ffff66',
   orange: '#ffb500',
   red: '#ff0000',
-  green: '#00cc22',
-  playerTeam: '#0099ff',
-  enemyTeam: '#b40000',
 };
 
+const rgb = (hex: string) =>
+  [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+
 export const withAlpha = (hex: string, alpha: number) => {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  return `rgba(${rgb(hex).join(', ')}, ${alpha})`;
 };
 
 export const TEAMS = ['Astra', 'Umbra'] as const;
@@ -24,12 +24,12 @@ export const TEAMS = ['Astra', 'Umbra'] as const;
 export const ROLES = ['TANK', 'HEALER', 'MELEE', 'RANGED', 'CASTER'] as const;
 type Role = (typeof ROLES)[number];
 
-const ROLE_COLORS: Record<Role, string> = {
-  TANK: CC.playerTeam,
-  HEALER: CC.green,
-  MELEE: CC.enemyTeam,
-  RANGED: CC.orange,
-  CASTER: '#e268a8',
+const ROLE_COLORS: Record<Role, ColorKey> = {
+  TANK: 'tank',
+  HEALER: 'healer',
+  MELEE: 'melee',
+  RANGED: 'ranged',
+  CASTER: 'caster',
 };
 
 type Job = { abbr: string; name: string; role: Role; icon: number };
@@ -77,7 +77,7 @@ export const jobName = (abbr: string) => {
 
 export const jobColor = (abbr?: string) => {
   const role = getJob(abbr)?.role;
-  return role ? ROLE_COLORS[role] : CC.white;
+  return role ? getSettings().colors[ROLE_COLORS[role]] : CC.white;
 };
 
 /** "Name World" */
@@ -118,17 +118,22 @@ export const matchResult = ({ winner, localTeam }: Match, team = localTeam) => {
   return winner === team ? 'WIN' : 'LOSS';
 };
 
-export const resultColor = (m: Match) =>
-  ({ WIN: CC.green, LOSS: CC.red, OTHER: CC.grey })[matchResult(m)];
+export const resultColor = (m: Match) => {
+  const { win, loss, other } = getSettings().colors;
+  if (!m.localTeam) return CC.white;
+  return { WIN: win, LOSS: loss, OTHER: other }[matchResult(m)];
+};
 
 export const resultText = (m: Match) => {
   const result = matchResult(m);
+  if (!m.localTeam) return 'N/A';
   return result === 'OTHER' ? '???' : t(result);
 };
 
 export const teamColor = (localTeam: TeamName = 'Astra', team?: TeamName) => {
   if (!team) return CC.grey;
-  return team === localTeam ? CC.playerTeam : CC.enemyTeam;
+  const { playerTeam, enemyTeam } = getSettings().colors;
+  return team === localTeam ? playerTeam : enemyTeam;
 };
 
 export const ARENA_NAMES: Partial<Record<string, string>> = {
@@ -225,16 +230,21 @@ const clamp01 = (n: number) => Math.max(0, Math.min(1, n || 0));
 
 export type Range = readonly [low: number, high: number];
 
-/** Red to green. */
+/** From the low color to the high one, as bright as it can be. */
 export const colorScale = (v: number, [low, high]: Range, invert = false) => {
+  const { colors, colorScaleStats } = getSettings();
+  if (!colorScaleStats) return CC.white;
   const share = clamp01((v - low) / (high - low));
-  const g = invert ? 1 - share : share;
-  const max = Math.max(1 - g, g);
-  const channel = (n: number) => Math.round((n / max) * 255);
-  return `rgb(${channel(1 - g)}, ${channel(g)}, 0)`;
+  const to = rgb(colors.statHigh);
+  const mixed = rgb(colors.statLow).map(
+    (from, i) => from + ((to[i] ?? 0) - from) * (invert ? 1 - share : share),
+  );
+  const brightest = Math.max(...mixed) || 1;
+  return `rgb(${mixed.map((n) => Math.round((n / brightest) * 255)).join(', ')})`;
 };
 
 export const winDiffColor = (diff: number) => {
   if (diff === 0) return CC.white;
-  return diff > 0 ? CC.green : CC.red;
+  const { win, loss } = getSettings().colors;
+  return diff > 0 ? win : loss;
 };

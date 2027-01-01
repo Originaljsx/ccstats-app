@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Match, MatchPlayer } from '../src/types';
 
-globalThis.localStorage ??= { getItem: () => 'en' } as unknown as Storage;
+globalThis.localStorage ??= { getItem: () => null } as unknown as Storage;
 const { DEFAULT_FILTERS, filterMatches } = await import('../src/stats/filter');
 const { changeTags } = await import('../src/stats/tags');
 

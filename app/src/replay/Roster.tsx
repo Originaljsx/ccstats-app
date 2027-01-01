@@ -2,6 +2,7 @@ import { t as tr } from '../lang';
 import { iconUrl } from '../stats/gameData';
 import { Hover, JobIcon } from '../stats/imgui';
 import { CC, withAlpha } from '../stats/match';
+import { getSettings } from '../stats/settings';
 import {
   DAMAGE,
   MP,
@@ -169,7 +170,11 @@ const Player = ({
         <div className="flex justify-between gap-1.5 leading-[15px]">
           <span
             className="flex-1 truncate"
-            style={{ color: actor.isLocal ? CC.yellow : CC.white }}
+            style={{
+              color: actor.isLocal
+                ? getSettings().colors.localPlayer
+                : CC.white,
+            }}
           >
             {actor.name}
           </span>

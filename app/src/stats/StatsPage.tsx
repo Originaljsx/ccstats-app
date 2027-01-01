@@ -16,6 +16,8 @@ import Matches from './Matches';
 import MatchWindow from './MatchWindow';
 import Records from './Records';
 import { Jobs, Players } from './StatTables';
+import { useSettings } from './settings';
+import SettingsWindow from './SettingsWindow';
 import Summary from './Summary';
 import { parseJson, trust } from '../trust';
 
@@ -38,15 +40,18 @@ const Tracker = ({ matches }: { matches: Match[] }) => {
     ...DEFAULT_FILTERS,
     ...parseJson<Partial<CCFilters>>(localStorage.getItem(FILTERS_KEY) ?? '{}'),
   }));
+  const [hasSettings, setHasSettings] = useState(false);
   const changeFilters = (changes: Partial<CCFilters>) => {
     const next = { ...filters, ...changes };
     setFilters(next);
     localStorage.setItem(FILTERS_KEY, JSON.stringify(remembered(next)));
   };
 
+  const settings = useSettings();
   const filtered = useMemo(
     () => filterMatches(matches, filters, matches[0]?.localPlayer),
-    [matches, filters],
+    // Linked players count in the player filter.
+    [matches, filters, settings],
   );
   const close = useCallback(
     (id: string) => setOpenIds((ids) => ids.filter((other) => other !== id)),
@@ -69,12 +74,13 @@ const Tracker = ({ matches }: { matches: Match[] }) => {
           matches={filtered}
           onOpen={open}
           onCloseAll={() => setOpenIds([])}
+          onOpenSettings={() => setHasSettings(true)}
         />
       )}
       {tab === 'Summary' && <Summary matches={filtered} />}
       {tab === 'Records' && <Records matches={filtered} onOpen={open} />}
-      {tab === 'Jobs' && <Jobs matches={filtered} allMatches={matches} />}
-      {tab === 'Players' && <Players matches={filtered} allMatches={matches} />}
+      {tab === 'Jobs' && <Jobs matches={filtered} filters={filters} />}
+      {tab === 'Players' && <Players matches={filtered} filters={filters} />}
       {tab === 'Credit' && <CreditGraph matches={filtered} onOpen={open} />}
       {matches
         .filter(({ id }) => openIds.includes(id))
@@ -88,6 +94,12 @@ const Tracker = ({ matches }: { matches: Match[] }) => {
             onClose={close}
           />
         ))}
+      {hasSettings && (
+        <SettingsWindow
+          layer={openIds.length}
+          onClose={() => setHasSettings(false)}
+        />
+      )}
     </>
   );
 };

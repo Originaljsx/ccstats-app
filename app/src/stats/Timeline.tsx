@@ -29,7 +29,7 @@ import {
   ImInput,
   ImPopup,
 } from './imgui';
-import { alignLogDeaths, unpackActions, useFlag, type KeyAction } from './log';
+import { alignLogDeaths, unpackActions, type KeyAction } from './log';
 import {
   CC,
   matchDuration,
@@ -38,6 +38,7 @@ import {
   TEAMS,
   timeSpan,
 } from './match';
+import { useFlag } from './settings';
 import type { TabProps, View } from './view';
 
 const SPECIAL_EVENTS: Partial<Record<string, string>> = {
@@ -48,7 +49,7 @@ const SPECIAL_EVENTS: Partial<Record<string, string>> = {
 };
 
 const specialEventName = (arena = '') =>
-  SPECIAL_EVENTS[arena] ?? 'Special map event occurred';
+  SPECIAL_EVENTS[arena] ?? 'A special map event has occurred.';
 
 type Event = {
   /** Epoch ms. */
@@ -248,12 +249,12 @@ const FILTER_GROUPS: FilterBox[][] = [
     {
       id: 'defensive',
       label: 'Defensives',
-      tip: "Defensive cooldowns: Guardian, the Warden's Paean, Heart of Corundum, Chiten and so on. From the log.",
+      tip: "Defensive cooldowns: Guardian, the Warden's Paean, Heart of Corundum, Chiten and so on.",
     },
     {
       id: 'control',
       label: 'Crowd Control',
-      tip: 'Any action that landed a stun, silence, deep freeze, transformation, knockback or draw-in on an enemy. From the log.',
+      tip: 'Any action that landed a stun, silence, deep freeze, transformation, knockback or draw-in on an enemy.',
     },
     {
       id: 'hinder',
@@ -262,36 +263,36 @@ const FILTER_GROUPS: FilterBox[][] = [
     },
     { id: 'guard', label: 'Guard and Purify' },
     {
-      id: 'guardCrack',
-      label: 'Guard Cracks',
-      tip: 'Shield Smite or Chain Stratagem used on an enemy in Guard, which halves what the Guard takes off. From the log.',
+      id: 'vulnerability',
+      label: 'Vulnerabilities',
+      tip: 'Any action that landed a debuff raising the damage an enemy takes: Shield Smite, Onslaught, Chain Stratagem, Toxikon, Dokumori and so on.',
     },
     {
       id: 'amplification',
       label: 'Amplifications',
-      tip: 'Actions that raise the damage allies deal, and who got it: Expedient, Embolden, Saber Dance, Dance of the Dawn and Star Prism. From the log.',
-    },
-    {
-      id: 'arena',
-      label: 'Arena Events',
-      tip: "The arena's own events: eruptions and bomb cores picked up on the Volcanic Heart, turbulence on Cloud Nine, the pneumatic parade on the Clockwork Castletown, and heat waves and sandpit creatures on the Red Sands. From the plugin.",
+      tip: 'Actions that raise the damage allies deal, and who got it: Expedient, Embolden, Saber Dance, Dance of the Dawn and Star Prism.',
     },
     {
       id: 'kits',
       label: 'Medicine Kits',
-      tip: 'A medicine kit picked up off the ground. Only matches from the plugin have these.',
+      tip: 'A medicine kit picked up off the ground.',
     },
     {
-      id: 'vulnerability',
-      label: 'Vulnerabilities',
-      tip: 'Any action that landed a debuff raising the damage an enemy takes: Shield Smite, Onslaught, Chain Stratagem, Toxikon, Dokumori and so on. From the log.',
+      id: 'guardCrack',
+      label: 'Guard Cracks',
+      tip: 'Shield Smite or Chain Stratagem used on an enemy in Guard, which halves what the Guard takes off.',
+    },
+    {
+      id: 'arena',
+      label: 'Arena Events',
+      tip: "The arena's own events: eruptions and bomb cores picked up on the Volcanic Heart, turbulence on Cloud Nine, the pneumatic parade on the Clockwork Castletown, and heat waves and sandpit creatures on the Red Sands.",
     },
   ],
 ];
 
 const TIMINGS = ['On Cast', 'On Impact'] as const;
 
-const Controls = ({ timeline, log, view, change }: TabProps) => {
+const Controls = ({ timeline, view, change }: TabProps) => {
   const [menu, setMenu] = useState<{ x: number; y: number }>();
   const [resources, setResources] = useFlag('showKnockoutResources');
   const { events } = view;
@@ -321,23 +322,14 @@ const Controls = ({ timeline, log, view, change }: TabProps) => {
         onChange={(timing) => change({ onImpact: timing === 'On Impact' })}
         width={120}
       />
-      <span>{t('Action timing')}</span>
+      <span className="whitespace-nowrap">{t('Action timing')}</span>
       <HelpMarker text="Affects the ordering of action events and which character snapshots are shown on hover." />
       <ImCheckbox
         checked={resources}
         onChange={setResources}
         label="MP and Guard"
-        help={
-          "Show each player's MP and Guard availability when they were knocked out.\n\n" +
-          'From the log. MP is the last value seen while the player was ' +
-          'still alive; orange means at least one Recuperate (2,500 MP) went ' +
-          'unused. A faded Guard icon means Guard was still on its 30s cooldown.'
-        }
+        help="Show each player's MP and Guard availability when they were knocked out."
       />
-      <span className="im-disabled ml-auto">
-        {log === undefined && t('Reading the log...')}
-        {log === null && t('No log for this match')}
-      </span>
       {menu && (
         <ImPopup at={menu} onClose={() => setMenu(undefined)}>
           <div className="flex flex-col gap-2">
@@ -345,7 +337,7 @@ const Controls = ({ timeline, log, view, change }: TabProps) => {
               <div
                 key={group[0]?.id}
                 className="grid gap-x-4 gap-y-1"
-                style={{ gridTemplateColumns: 'repeat(3, 160px)' }}
+                style={{ gridTemplateColumns: 'repeat(3, max-content)' }}
               >
                 {group.filter(isSaved).map(({ id, label, tip }) => (
                   <ImCheckbox
@@ -355,7 +347,7 @@ const Controls = ({ timeline, log, view, change }: TabProps) => {
                       change({ events: { ...events, [id]: on } })
                     }
                     label={label}
-                    tip={tip}
+                    help={tip}
                   />
                 ))}
               </div>
