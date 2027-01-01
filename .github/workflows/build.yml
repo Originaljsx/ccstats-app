@@ -44,7 +44,7 @@ jobs:
           key: cargo-${{ hashFiles('Cargo.lock') }}
       - run: npm ci
       - run: npx tauri build
-      - run: cargo test --release
+      - run: cargo test --release -- --include-ignored
       - run: ./scripts/smoke-test.ps1
       - uses: actions/upload-artifact@v7
         if: always()

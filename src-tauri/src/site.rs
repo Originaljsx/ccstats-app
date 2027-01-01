@@ -59,3 +59,20 @@ pub fn call_site(request: Call) -> Result<Answer, String> {
         Answer::default()
     }))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "needs the website"]
+    fn reaches_the_website() {
+        let answer = call_site(Call {
+            method: "GET".into(),
+            path: "me".into(),
+            token: None,
+            body: None,
+        });
+        assert!(matches!(answer, Ok(Answer { status: 401, .. })));
+    }
+}
