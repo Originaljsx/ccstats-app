@@ -422,6 +422,10 @@ const ja: Record<string, string> = {
   Eruption: '噴火',
   'The volcano erupts: bomb cores are falling.':
     '火山が噴火し、ボムが降ってくる。',
+  'Other folder': '他のフォルダー',
+  'Network logs': 'ネットワークログ',
+  'Where matches are read from. ACT needs the FFXIV plugin. Pick another folder if you moved the logs.':
+    '試合を読み込む場所です。ACTにはFFXIVプラグインが必要です。ログの保存先を変えた場合は、そのフォルダーを指定してください。',
   'A tactical crystal': 'クリスタル',
   'A bomb core': 'ボムの魂',
   'A turbulence': '乱気流',

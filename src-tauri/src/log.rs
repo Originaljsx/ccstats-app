@@ -9,7 +9,6 @@ use std::io::{self, BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
 const BATCH: usize = 1 << 20;
-const MATCH_END: &str = "40000002";
 
 #[derive(Default, Serialize)]
 pub struct Batch {
@@ -151,11 +150,7 @@ impl Open {
             self.in_arena = territory.is_some_and(|id| arenas.contains(&id));
             return true;
         }
-        let was_in_arena = self.in_arena;
-        if kind == Some("33") && fields.nth(2) == Some(MATCH_END) {
-            self.in_arena = false;
-        }
-        was_in_arena || kind == Some("02")
+        self.in_arena || kind == Some("02")
     }
 }
 
@@ -179,14 +174,14 @@ mod tests {
         write("Network_30300_20261224.log", "02|t|old|\n")?;
         write(
             "Network_30307_20261225.log",
-            "02|t|me|\n00|t|chat|\n01|t|408|\n21|t|hit|\n33|t|x|40000002|\n00|t|after|\n",
+            "02|t|me|\n00|t|chat|\n01|t|408|\n21|t|hit|\n33|t|x|40000002|\n25|t|late|\n01|t|81|\n00|t|after|\n",
         )?;
         write("Network_30200_20261226.log", "02|t|new|\n01|t|4")?;
 
         let mut logs = Logs::new(folder.clone(), "Network_30307_20261225.log".into());
         assert_eq!(
             logs.read()?.text,
-            "02|t|me|\n01|t|408|\n21|t|hit|\n33|t|x|40000002|\n"
+            "02|t|me|\n01|t|408|\n21|t|hit|\n33|t|x|40000002|\n25|t|late|\n01|t|81|\n"
         );
         let next = logs.read()?;
         assert_eq!(next.text, "02|t|new|\n");

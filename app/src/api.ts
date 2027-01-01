@@ -80,12 +80,20 @@ const save = (change: () => Promise<void>) => {
   return saving;
 };
 
+const SAME_MATCH_MS = 30_000;
+
 const saveMatch = async (log: LogMatch) => {
   const found = resultsOf(log, results);
   const match = buildMatch(log, found);
   const known = await getMatches();
-  const before = known.find((m) => m.id === match.id);
+  // ACT and IINACT can have the same match a moment apart.
+  const before = known.find(
+    (m) =>
+      m.arena === match.arena &&
+      Math.abs((m.matchStart ?? 0) - log.start) < SAME_MATCH_MS,
+  );
   if (before && (!before.estimated || match.estimated)) return;
+  match.id = before?.id ?? match.id;
   const { players, stats, deaths, keyActions, replay } = log;
   const details: Details = {
     timeline: buildTimeline(log),
@@ -143,7 +151,8 @@ export const api = {
   openLink: (url: string) => void invoke('plugin:opener|open_url', { url }),
 
   /** `since` is the last log that was read, or empty for all of them. */
-  openLogs: (since: string) => invoke('open_logs', { since }),
+  openLogs: (source: string, since: string) =>
+    invoke('open_logs', { source, since }),
   /** The next lines. Waits a second if there aren't any. */
   readLogs: async () =>
     trust<{ file: string | null; text: string }>(await invoke('read_logs')),

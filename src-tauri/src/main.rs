@@ -14,7 +14,7 @@ use std::time::Duration;
 use tauri::ipc::{Channel, InvokeBody, Request, Response};
 use tauri::{AppHandle, Manager, State};
 
-const LOG_FOLDER: &str = r"Advanced Combat Tracker\FFXIVLogs";
+const ACT_LOGS: &str = r"Advanced Combat Tracker\FFXIVLogs";
 const NEW_LINES: Duration = Duration::from_secs(1);
 
 #[derive(Default)]
@@ -64,10 +64,16 @@ fn model(app: AppHandle, path: &str) -> Result<Response> {
     ))
 }
 
-/// Starts over with the log `since` and the ones after it.
+/// Starts over with the log `since` and the ones after it. `source` is ACT,
+/// IINACT or a folder.
 #[tauri::command]
-fn open_logs(app: AppHandle, reading: State<Reading>, since: String) -> Result<()> {
-    let folder = app.path().data_dir().map_err(text)?.join(LOG_FOLDER);
+fn open_logs(app: AppHandle, reading: State<Reading>, source: &str, since: String) -> Result<()> {
+    let paths = app.path();
+    let folder = match source {
+        "ACT" => paths.data_dir().map_err(text)?.join(ACT_LOGS),
+        "IINACT" => paths.document_dir().map_err(text)?.join("IINACT"),
+        folder => folder.into(),
+    };
     let mut logs = reading.0.lock().unwrap_or_else(PoisonError::into_inner);
     *logs = Some(Logs::new(folder, since));
     Ok(())

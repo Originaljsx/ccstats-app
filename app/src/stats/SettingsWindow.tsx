@@ -151,6 +151,37 @@ const Colors = () => {
   );
 };
 
+const SOURCES = ['ACT', 'IINACT', 'Other folder'] as const;
+
+const LogSource = () => {
+  const { logs } = useSettings();
+  const source = SOURCES.find((s) => s === logs) ?? 'Other folder';
+  return (
+    <>
+      <div className="flex items-center gap-1">
+        <ImCombo
+          value={source}
+          options={SOURCES}
+          onChange={(chosen) =>
+            changeSettings({ logs: chosen === 'Other folder' ? '' : chosen })
+          }
+          width="25%"
+        />
+        {t('Network logs')}
+        <HelpMarker text="Where matches are read from. ACT needs the FFXIV plugin. Pick another folder if you moved the logs." />
+      </div>
+      {source === 'Other folder' && (
+        <ImInput
+          value={logs}
+          onChange={(folder) => changeSettings({ logs: folder })}
+          hint={'C:\\...\\FFXIVLogs'}
+          width="100%"
+        />
+      )}
+    </>
+  );
+};
+
 const Interface = () => {
   const { stretchColumns, filterHeight } = useSettings();
   return (
@@ -167,6 +198,7 @@ const Interface = () => {
         />
         {t('Column styles')}
       </div>
+      <LogSource />
       <Separator />
       <Header>Tracker Window</Header>
       <ImSlider

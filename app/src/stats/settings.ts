@@ -27,6 +27,8 @@ export type ColorKey = keyof typeof DEFAULT_COLORS;
 export type PlayerLink = { main: string; linked: string; isUnlink: boolean };
 
 export const DEFAULT_SETTINGS = {
+  /** ACT, IINACT or a folder. */
+  logs: 'ACT',
   stretchColumns: false,
   filterHeight: 250,
   colorScaleStats: true,

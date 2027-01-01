@@ -1,6 +1,7 @@
 /** Reads ACT's log while the app is open and saves the matches in it. */
 import { MatchReader, type LogMatch } from 'pvp-log';
 import { api } from './api';
+import { getSettings } from './stats/settings';
 import { website } from './upload/service';
 
 /** Without the results screen, a match is saved once it can't come anymore. */
@@ -9,13 +10,15 @@ const RESULTS_WAIT_MS = 30_000;
 /** Without new lines, the match is over. */
 const QUIET_MS = 5000;
 
-const LAST_LOG_KEY = 'ccstats.lastLog';
+const lastLogKey = (source: string) => `ccstats.lastLog.${source}`;
 const RETRY_MS = 5000;
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 export const startReader = async () => {
-  const reader = new MatchReader();
+  let reader = new MatchReader();
+  /** As in the settings. */
+  let source: string | undefined;
   let last: LogMatch | undefined;
   let readAt = 0;
 
@@ -36,10 +39,17 @@ export const startReader = async () => {
     if (last) void save(last);
   });
   website.sendNew();
-  await api.openLogs(localStorage.getItem(LAST_LOG_KEY) ?? '');
+  const open = async () => {
+    const { logs } = getSettings();
+    if (source === logs) return;
+    await api.openLogs(logs, localStorage.getItem(lastLogKey(logs)) ?? '');
+    source = logs;
+    reader = new MatchReader();
+  };
   const readNext = async () => {
+    await open();
     const { file, text } = await api.readLogs();
-    if (file) localStorage.setItem(LAST_LOG_KEY, file);
+    if (file && source) localStorage.setItem(lastLogKey(source), file);
     if (text) readAt = Date.now();
     const rest = Date.now() - readAt > QUIET_MS && reader.rest();
     if (rest) await ended(rest);
