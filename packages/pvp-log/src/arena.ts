@@ -281,7 +281,9 @@ export class ArenaTracker extends MatchTracker {
       return;
     }
     const fields: Partial<Record<string, string>> = {};
-    for (let i = 4; i < f.length; i += 2) fields[f[i] ?? ''] = f[i + 1];
+    for (let i = 4; i < f.length; i += 2) {
+      if (f[i]) fields[f[i] ?? ''] = f[i + 1];
+    }
     const { PosX, PosY, Type, BNpcID = '' } = fields;
     const npc = this.npcs.get(id);
     if (npc) {

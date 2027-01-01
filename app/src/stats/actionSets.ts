@@ -2,6 +2,7 @@
  * Actions grouped on one line in the Actions tab. Keep in sync with
  * ActionSet.cs in the plugin.
  */
+import { noSums } from '../data/timeline';
 import { t } from '../lang';
 import type { ActionSummary, ActionSums } from '../types';
 
@@ -94,16 +95,6 @@ const NO_HITS = new Set([
 const setOf = new Map(
   actionSets.flatMap(({ parts }, set) => parts.map((id) => [id, set])),
 );
-
-export const noSums = (): ActionSums => ({
-  targets: 0,
-  damage: 0,
-  heal: 0,
-  mpDrain: 0,
-  mpGain: 0,
-  statusHits: 0,
-  statusMisses: 0,
-});
 
 const addSums = (to: ActionSums, from: ActionSums, countHits: boolean) => {
   if (countHits) to.targets += from.targets;

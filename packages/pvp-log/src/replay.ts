@@ -197,7 +197,9 @@ export class ReplayBuilder {
   private memory(f: LogLine, t: number) {
     if (f[2] === 'Remove') return;
     const fields: Record<string, string | undefined> = {};
-    for (let i = 4; i < f.length; i += 2) fields[f[i] ?? ''] = f[i + 1];
+    for (let i = 4; i < f.length; i += 2) {
+      if (f[i]) fields[f[i] ?? ''] = f[i + 1];
+    }
     const l = this.get(f[3], fields.Name);
     if (!l) return;
     const { actor } = l;

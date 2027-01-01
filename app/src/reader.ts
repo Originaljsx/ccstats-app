@@ -2,6 +2,7 @@
 import { MatchReader, type LogMatch } from 'pvp-log';
 import { api } from './api';
 import { READER_VERSION } from './data/build';
+import { readOldLogs } from './oldLogs';
 import { getSettings } from './stats/settings';
 import { website } from './upload/service';
 
@@ -44,12 +45,22 @@ export const startReader = async () => {
   const open = async () => {
     const { logs } = getSettings();
     if (source === logs) return;
-    await api.openLogs(logs, localStorage.getItem(lastLogKey(logs)) ?? '');
+    const all = await api.listLogs(logs);
+    const since = all.indexOf(localStorage.getItem(lastLogKey(logs)) ?? '');
+    const isWanted = () => getSettings().logs === logs;
+    const files = all.slice(Math.max(since, 0));
+    const { rest, player } = await readOldLogs(logs, files, isWanted);
+    if (!isWanted()) return;
+    const newest = files.at(-1) ?? '';
+    await api.openLogs(logs, newest, rest);
+    localStorage.setItem(lastLogKey(logs), newest);
     source = logs;
     reader = new MatchReader();
+    reader.add(player);
   };
   const readNext = async () => {
     await open();
+    if (source !== getSettings().logs) return;
     const { file, text } = await api.readLogs();
     if (file && source) localStorage.setItem(lastLogKey(source), file);
     if (text) readAt = Date.now();

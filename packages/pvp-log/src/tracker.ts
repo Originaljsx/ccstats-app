@@ -35,7 +35,7 @@ const amountOf = (value: string) => {
 };
 
 /** Eight flags and value pairs on action lines. */
-export const effectsOf = (f: LogLine, at = 8): Effect[] => {
+const readEffects = (f: LogLine, at: number): Effect[] => {
   const out: Effect[] = [];
   for (let i = at; i < at + 16; i += 2) {
     const flags = parseInt(f[i] ?? '', 16);
@@ -51,6 +51,18 @@ export const effectsOf = (f: LogLine, at = 8): Effect[] => {
     });
   }
   return out;
+};
+
+/** Several trackers ask for the same line. */
+let latest: { f?: LogLine; at: number; effects: Effect[] } = {
+  at: 0,
+  effects: [],
+};
+export const effectsOf = (f: LogLine, at = 8) => {
+  if (latest.f !== f || latest.at !== at) {
+    latest = { f, at, effects: readEffects(f, at) };
+  }
+  return latest.effects;
 };
 
 /** Lines 26 and 30. */

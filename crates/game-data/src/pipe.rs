@@ -5,50 +5,24 @@ use crate::frame::{handshake, Frames, Message, OutOfStep};
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
-use std::process::Command;
 
 const PIPES: &str = r"\\.\pipe\";
 const PIPE_PREFIX: &str = "deucalion-";
-const GAME: &str = "ffxiv_dx11.exe";
 
-/// Deucalion names its pipe after the game's process ID.
+/// One for every game that's running.
 pub fn find() -> Vec<PathBuf> {
-    let listed: Vec<PathBuf> = fs::read_dir(PIPES)
+    names()
+        .filter(|name| name.starts_with(PIPE_PREFIX))
+        .map(|name| PathBuf::from(format!("{PIPES}{name}")))
+        .collect()
+}
+
+fn names() -> impl Iterator<Item = String> {
+    fs::read_dir(PIPES)
         .into_iter()
         .flatten()
         .flatten()
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        .filter(|name| name.starts_with(PIPE_PREFIX))
-        .map(|name| PathBuf::from(format!("{PIPES}{name}")))
-        .collect();
-    if !listed.is_empty() {
-        return listed;
-    }
-    game_processes()
-        .into_iter()
-        .map(|id| PathBuf::from(format!("{PIPES}{PIPE_PREFIX}{id}")))
-        .collect()
-}
-
-fn game_processes() -> Vec<u32> {
-    let filter = format!("IMAGENAME eq {GAME}");
-    Command::new("tasklist")
-        .args(["/FI", &filter, "/FO", "CSV", "/NH"])
-        .output()
-        .map(|output| process_ids(&String::from_utf8_lossy(&output.stdout)))
-        .unwrap_or_default()
-}
-
-/// Lines like "ffxiv_dx11.exe","1234","Console","1","2,000,000 K"
-fn process_ids(csv: &str) -> Vec<u32> {
-    csv.lines()
-        .map(|line| line.split(',').map(|field| field.trim_matches('"')))
-        .filter_map(|mut fields| {
-            (fields.next()? == GAME)
-                .then(|| fields.next()?.parse().ok())
-                .flatten()
-        })
-        .collect()
 }
 
 /// Until the game or ACT closes.
@@ -75,13 +49,13 @@ pub fn listen(
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
 
     #[test]
-    fn finds_the_game() {
-        let csv = "\"ffxiv_dx11.exe\",\"1234\",\"Console\",\"1\",\"2,000 K\"\r\nINFO: none\r\n";
-        assert_eq!(process_ids(csv), [1234]);
+    fn lists_pipes() {
+        // Windows always has this one.
+        assert!(names().any(|name| name == "lsass"));
     }
 }

@@ -1,4 +1,5 @@
-# Installs the app, gives it a made-up log and waits for the match to be saved.
+# Installs the app, gives it two made-up logs and waits for their matches. The
+# one in the newest log could still be going on.
 # Saves a screenshot to smoke.png.
 $ErrorActionPreference = 'Stop'
 
@@ -17,6 +18,8 @@ $lines += "33|$(Stamp 330)|80039C65|40000002|12C|00|00|00|hash"
 $logs = "$env:APPDATA\Advanced Combat Tracker\FFXIVLogs"
 New-Item -ItemType Directory -Force $logs | Out-Null
 [IO.File]::WriteAllLines("$logs\Network_30000_20261212.log", $lines)
+$before = $lines.Replace('2026-12-12T', '2026-12-11T') + "01|2026-12-11T06:10:00.0000000+00:00|81|Limsa Lominsa|hash"
+[IO.File]::WriteAllLines("$logs\Network_30000_20261211.log", $before)
 
 $setup = Get-ChildItem target\release\bundle\nsis\*-setup.exe | Select-Object -First 1
 Start-Process $setup.FullName '/S' -Wait
@@ -24,7 +27,7 @@ $app = Start-Process "$env:LOCALAPPDATA\ccstats\ccstats.exe" -PassThru
 
 $saved = "$env:APPDATA\app.ccstats\matches.json"
 foreach ($i in 1..60) {
-  if (Test-Path $saved) { break }
+  if ((Test-Path $saved) -and @(Get-Content $saved | ConvertFrom-Json).Count -eq 2) { break }
   Start-Sleep 1
 }
 Start-Sleep 3
@@ -38,5 +41,5 @@ $picture.Save("$PWD\smoke.png")
 if ($app.HasExited) { throw "The app closed with code $($app.ExitCode)" }
 "$([math]::Round((Get-Process -Id $app.Id).WorkingSet64 / 1MB)) MB without the web view"
 Stop-Process -Id $app.Id
-if (-not (Test-Path $saved)) { throw 'No match was saved' }
+if (@(Get-Content $saved | ConvertFrom-Json).Count -ne 2) { throw 'Not every match was saved' }
 Get-Content $saved

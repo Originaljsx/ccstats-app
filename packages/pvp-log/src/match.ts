@@ -64,6 +64,13 @@ export type LogMatch = {
 export const timeOf = (text: string) =>
   Date.parse(text.slice(0, 23) + text.slice(27));
 
+/** Many lines in a row have the same time. */
+let latest = { text: '', time: NaN };
+const timeOfNext = (text: string) => {
+  if (text !== latest.text) latest = { text, time: timeOf(text) };
+  return latest.time;
+};
+
 /** The log has a knockout this long after the last hit, also past the end. */
 const LATE_MS = 3000;
 
@@ -267,7 +274,7 @@ export class MatchReader {
     const zoned = line.startsWith('01|');
     if (!zoned && !this.visit && !line.startsWith('02|')) return undefined;
     const f = splitLine(line);
-    const t = timeOf(f[1]);
+    const t = timeOfNext(f[1]);
     if (Number.isNaN(t)) return undefined;
     if (f[0] === '02') this.localPlayer = f[2];
     // Left right after the end.

@@ -6,7 +6,7 @@ mod results;
 mod site;
 mod update;
 
-use log::{Batch, Logs};
+use log::{Batch, Logs, Visits};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
@@ -65,18 +65,46 @@ fn model(app: AppHandle, path: &str) -> Result<Response> {
     ))
 }
 
-/// Starts over with the log `since` and the ones after it. `source` is ACT,
-/// IINACT or a folder.
-#[tauri::command]
-fn open_logs(app: AppHandle, reading: State<Reading>, source: &str, since: String) -> Result<()> {
+/// `source` is ACT, IINACT or a folder.
+fn log_folder(app: &AppHandle, source: &str) -> Result<PathBuf> {
     let paths = app.path();
-    let folder = match source {
+    Ok(match source {
         "ACT" => paths.data_dir().map_err(text)?.join(ACT_LOGS),
         "IINACT" => paths.document_dir().map_err(text)?.join("IINACT"),
         folder => folder.into(),
-    };
+    })
+}
+
+#[tauri::command(async)]
+fn list_logs(app: AppHandle, source: &str) -> Result<Vec<String>> {
+    Ok(log::list(&log_folder(&app, source)?))
+}
+
+#[tauri::command(async)]
+fn find_visits(app: AppHandle, source: &str, file: &str) -> Result<Visits> {
+    log::find_visits(&log_folder(&app, source)?, file).map_err(text)
+}
+
+#[tauri::command(async)]
+fn read_visit(app: AppHandle, source: &str, file: &str, from: u64, to: u64) -> Result<Response> {
+    log::read_visit(&log_folder(&app, source)?, file, from, to)
+        .map(Response::new)
+        .map_err(text)
+}
+
+/// Goes on in the log `file`, and then the ones after it. Empty if there was
+/// no log yet.
+#[tauri::command(async)]
+fn open_logs(
+    app: AppHandle,
+    reading: State<Reading>,
+    source: &str,
+    file: &str,
+    at: u64,
+) -> Result<()> {
+    let new = Logs::new(log_folder(&app, source)?, file, at).map_err(text)?;
     let mut logs = reading.0.lock().unwrap_or_else(PoisonError::into_inner);
-    *logs = Some(Logs::new(folder, since));
+    *logs = Some(new);
     Ok(())
 }
 
@@ -109,6 +137,9 @@ fn main() {
             read_file,
             write_file,
             model,
+            list_logs,
+            find_visits,
+            read_visit,
             open_logs,
             read_logs,
             watch_results,

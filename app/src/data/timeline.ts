@@ -10,9 +10,9 @@ import {
   type ReplayEvent,
   type TeamName,
 } from 'pvp-log';
-import { noSums } from '../stats/actionSets';
 import type {
   ActionSummary,
+  ActionSums,
   Kill,
   LimitBreakUse,
   MatchTimeline,
@@ -51,7 +51,9 @@ const lastAt = (flat: number[], size: number, t: number) => {
 };
 
 const stateOf = (
-  { actors, events }: Replay,
+  { actors }: Replay,
+  /** Of this actor. */
+  events: ReplayEvent[],
   actor: number,
   t: number,
 ): PlayerState => {
@@ -61,7 +63,6 @@ const stateOf = (
   const statuses = new Map<number, number>();
   for (const e of events) {
     if (e.t > t) break;
-    if (e.s !== actor) continue;
     if (e.k === 'r') statuses.delete(e.id);
     if (e.k !== 's') continue;
     if (e.d > 0 && e.d < 3600 && e.t + e.d * 1000 < t) statuses.delete(e.id);
@@ -98,6 +99,16 @@ const thin = (points: ProgressPoint[]) => {
   });
 };
 
+export const noSums = (): ActionSums => ({
+  targets: 0,
+  damage: 0,
+  heal: 0,
+  mpDrain: 0,
+  mpGain: 0,
+  statusHits: 0,
+  statusMisses: 0,
+});
+
 export const buildTimeline = (log: LogMatch): MatchTimeline | undefined => {
   const { replay, arena, players, stats, deaths, npcs, arenaLog } = log;
   if (!replay) return undefined;
@@ -108,12 +119,17 @@ export const buildTimeline = (log: LogMatch): MatchTimeline | undefined => {
   const nameOf = (id: string) => byId.get(id)?.name ?? '';
   const worldOf = (id: string) => WORLDS[byId.get(id)?.worldId ?? 0] ?? '';
 
+  const statuses = actors.map((_, i) =>
+    replay.events.filter((e) => e.s === i && (e.k === 's' || e.k === 'r')),
+  );
+  const stateAt = (actor: number, t: number) =>
+    stateOf(replay, statuses[actor] ?? [], actor, t);
   const used = replay.events.filter((e): e is Used => e.k === 'a');
   const snapshots = (indexes: number[], t: number) =>
     Object.fromEntries(
       indexes.flatMap((i) => {
         const player = playerAt(i);
-        return player ? [[player.name, stateOf(replay, i, t)]] : [];
+        return player ? [[player.name, stateAt(i, t)]] : [];
       }),
     );
   const targetsOf = (hit: Used) => hit.g.map(([target = -1]) => target);
@@ -155,7 +171,7 @@ export const buildTimeline = (log: LogMatch): MatchTimeline | undefined => {
     });
 
   const kills = deaths.map(({ player, killer = '', npc, t }): Kill => {
-    const victim = stateOf(replay, indexOf(player), t - t0);
+    const victim = stateAt(indexOf(player), t - t0);
     const by = byId.get(killer);
     return {
       timestamp: t,
@@ -166,7 +182,7 @@ export const buildTimeline = (log: LogMatch): MatchTimeline | undefined => {
       ...(by && {
         killer: by.name,
         killerWorld: worldOf(killer),
-        killerSnapshot: stateOf(replay, indexOf(killer), t - t0),
+        killerSnapshot: stateAt(indexOf(killer), t - t0),
       }),
     };
   });

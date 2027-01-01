@@ -1,14 +1,21 @@
-//! Reads ACT's network logs, oldest first, and then follows the newest.
-//! Only passes on what happens in the arenas.
+//! Finds what happened in the arenas in ACT's network logs, and follows the
+//! newest one.
 
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashSet;
 use std::fs::{self, File};
-use std::io::{self, BufRead, BufReader};
+use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 const BATCH: usize = 1 << 20;
+const BUFFER: usize = 1 << 18;
+
+/// The lines packages/pvp-log reads. The chat is the biggest one it doesn't.
+const KINDS: [&[u8]; 21] = [
+    b"01", b"02", b"03", b"04", b"20", b"21", b"22", b"23", b"24", b"25", b"26", b"29", b"30",
+    b"33", b"37", b"38", b"39", b"261", b"264", b"270", b"271",
+];
 
 #[derive(Default, Serialize)]
 pub struct Batch {
@@ -17,11 +24,29 @@ pub struct Batch {
     pub text: String,
 }
 
+/// From entering an arena until the next place.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Visit {
+    pub from: u64,
+    pub to: u64,
+    /// The time in the log.
+    entered: String,
+    /// The line that says who is playing.
+    player: String,
+}
+
+/// What a log has so far.
+#[derive(Debug, Default, PartialEq, Serialize)]
+pub struct Visits {
+    visits: Vec<Visit>,
+    /// Where to go on reading. The start of a visit if it isn't over.
+    rest: u64,
+    player: String,
+}
+
 pub struct Logs {
     folder: PathBuf,
     arenas: HashSet<u32>,
-    /// Logs before this one have been read.
-    since: String,
     open: Option<Open>,
 }
 
@@ -57,29 +82,110 @@ fn order(name: &str) -> Option<(&str, &str)> {
     Some((date, name))
 }
 
+/// Oldest first. Empty if there's no such folder.
+pub fn list(folder: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| order(name).is_some())
+        .collect();
+    names.sort_by(|a, b| order(a).cmp(&order(b)));
+    names
+}
+
+/// Only names from `list`, so nothing else can be read.
+fn path_of(folder: &Path, name: &str) -> io::Result<PathBuf> {
+    if order(name).is_none() || name.contains(['/', '\\', ':']) {
+        return Err(io::Error::other("Not a log"));
+    }
+    Ok(folder.join(name))
+}
+
+fn kind(line: &[u8]) -> &[u8] {
+    line.split(|&c| c == b'|').next().unwrap_or_default()
+}
+
+fn field(line: &[u8], index: usize) -> &str {
+    line.split(|&c| c == b'|')
+        .nth(index)
+        .and_then(|field| std::str::from_utf8(field).ok())
+        .unwrap_or_default()
+}
+
+fn is_arena(line: &[u8], arenas: &HashSet<u32>) -> bool {
+    u32::from_str_radix(field(line, 2), 16).is_ok_and(|id| arenas.contains(&id))
+}
+
+pub fn find_visits(folder: &Path, name: &str) -> io::Result<Visits> {
+    let mut reader = BufReader::with_capacity(BUFFER, File::open(path_of(folder, name)?)?);
+    let arenas = arenas();
+    let mut found = Visits::default();
+    let mut visit: Option<Visit> = None;
+    let mut line = vec![];
+    let mut at = 0;
+    loop {
+        line.clear();
+        let size = reader.read_until(b'\n', &mut line)? as u64;
+        if line.last() != Some(&b'\n') {
+            break;
+        }
+        let from = at;
+        at += size;
+        if line.starts_with(b"02|") {
+            found.player = String::from_utf8_lossy(&line).into_owned();
+        } else if line.starts_with(b"01|") {
+            // With this line, as it ends the match.
+            found
+                .visits
+                .extend(visit.take().map(|visit| Visit { to: at, ..visit }));
+            visit = is_arena(&line, &arenas).then(|| Visit {
+                from,
+                to: at,
+                entered: field(&line, 1).into(),
+                player: found.player.clone(),
+            });
+        }
+    }
+    found.rest = visit.map_or(at, |visit| visit.from);
+    Ok(found)
+}
+
+/// The lines of a visit that say something about the match.
+pub fn read_visit(folder: &Path, name: &str, from: u64, to: u64) -> io::Result<Vec<u8>> {
+    let mut file = File::open(path_of(folder, name)?)?;
+    file.seek(SeekFrom::Start(from))?;
+    let mut text = vec![];
+    file.take(to.saturating_sub(from)).read_to_end(&mut text)?;
+    Ok(text
+        .split_inclusive(|&c| c == b'\n')
+        .filter(|line| KINDS.contains(&kind(line)))
+        .flatten()
+        .copied()
+        .collect())
+}
+
 impl Logs {
-    pub fn new(folder: PathBuf, since: String) -> Self {
-        Self {
+    /// Starts `at` a place in the log `name`, or with the first one there is.
+    pub fn new(folder: PathBuf, name: &str, at: u64) -> io::Result<Self> {
+        let open = match name {
+            "" => None,
+            name => Some(Open::new(&folder, name.into(), at)?),
+        };
+        Ok(Self {
             folder,
             arenas: arenas(),
-            since,
-            open: None,
-        }
+            open,
+        })
     }
 
     /// The first log that hasn't been read.
     fn next_name(&self) -> Option<String> {
-        let current = self.open.as_ref().map(|open| open.name.as_str());
-        let after = order(current.unwrap_or(&self.since));
-        fs::read_dir(&self.folder)
-            .ok()?
-            .flatten()
-            .filter_map(|entry| entry.file_name().into_string().ok())
-            .filter(|name| {
-                let order = order(name);
-                order.is_some() && (order > after || (current.is_none() && order == after))
-            })
-            .min_by(|a, b| order(a).cmp(&order(b)))
+        let current = self.open.as_ref().and_then(|open| order(&open.name));
+        list(&self.folder)
+            .into_iter()
+            .find(|name| order(name) > current)
     }
 
     /// Empty if nothing was written since the last time.
@@ -98,7 +204,7 @@ impl Logs {
         let Some(name) = self.next_name() else {
             return Ok(false);
         };
-        self.open = Some(Open::new(&self.folder, name)?);
+        self.open = Some(Open::new(&self.folder, name, 0)?);
         Ok(true)
     }
 
@@ -109,7 +215,7 @@ impl Logs {
         let mut text = String::new();
         while text.len() < BATCH {
             let Some(line) = open.line()? else { break };
-            if open.is_wanted(&line, &self.arenas) {
+            if open.is_wanted(line.as_bytes(), &self.arenas) {
                 text.push_str(&line);
             }
         }
@@ -121,9 +227,11 @@ impl Logs {
 }
 
 impl Open {
-    fn new(folder: &Path, name: String) -> io::Result<Self> {
+    fn new(folder: &Path, name: String, at: u64) -> io::Result<Self> {
+        let mut file = File::open(path_of(folder, &name)?)?;
+        file.seek(SeekFrom::Start(at))?;
         Ok(Self {
-            reader: BufReader::with_capacity(1 << 18, File::open(folder.join(&name))?),
+            reader: BufReader::with_capacity(BUFFER, file),
             name,
             partial: vec![],
             in_arena: false,
@@ -140,17 +248,13 @@ impl Open {
         Ok(Some(line))
     }
 
-    fn is_wanted(&mut self, line: &str, arenas: &HashSet<u32>) -> bool {
-        let mut fields = line.split('|');
-        let kind = fields.next();
-        if kind == Some("01") {
-            let territory = fields
-                .nth(1)
-                .and_then(|id| u32::from_str_radix(id, 16).ok());
-            self.in_arena = territory.is_some_and(|id| arenas.contains(&id));
+    fn is_wanted(&mut self, line: &[u8], arenas: &HashSet<u32>) -> bool {
+        let kind = kind(line);
+        if kind == b"01" {
+            self.in_arena = is_arena(line, arenas);
             return true;
         }
-        self.in_arena || kind == Some("02")
+        kind == b"02" || (self.in_arena && KINDS.contains(&kind))
     }
 }
 
@@ -178,16 +282,41 @@ mod tests {
         )?;
         write("Network_30200_20261226.log", "02|t|new|\n01|t|4")?;
 
-        let mut logs = Logs::new(folder.clone(), "Network_30307_20261225.log".into());
+        let mut logs = Logs::new(folder.clone(), "Network_30307_20261225.log", 0)?;
         assert_eq!(
             logs.read()?.text,
             "02|t|me|\n01|t|408|\n21|t|hit|\n33|t|x|40000002|\n25|t|late|\n01|t|81|\n"
         );
+        assert_eq!(
+            list(&folder),
+            [
+                "Network_30300_20261224.log",
+                "Network_30307_20261225.log",
+                "Network_30200_20261226.log"
+            ]
+        );
+        let name = "Network_30307_20261225.log";
+        let found = find_visits(&folder, name)?;
+        let [visit] = &found.visits[..] else {
+            panic!("{found:?}")
+        };
+        assert_eq!(visit.player, "02|t|me|\n");
+        assert_eq!(
+            read_visit(&folder, name, visit.from, visit.to)?,
+            b"01|t|408|\n21|t|hit|\n33|t|x|40000002|\n25|t|late|\n01|t|81|\n"
+        );
+        let open = find_visits(&folder, "Network_30200_20261226.log")?;
+        assert_eq!((open.visits.len(), open.rest), (0, 10));
+        assert!(find_visits(&folder, r"..\Network_1_2.log").is_err());
         let next = logs.read()?;
         assert_eq!(next.text, "02|t|new|\n");
         assert_eq!(next.file.as_deref(), Some("Network_30200_20261226.log"));
         assert_eq!(logs.read()?.text, "");
         write("Network_30200_20261226.log", "08|\n21|t|hit|\n")?;
+        assert_eq!(logs.read()?.text, "01|t|408|\n21|t|hit|\n");
+        let open = find_visits(&folder, "Network_30200_20261226.log")?;
+        assert_eq!((open.visits.len(), open.rest), (0, 10));
+        let mut logs = Logs::new(folder.clone(), "Network_30200_20261226.log", open.rest)?;
         assert_eq!(logs.read()?.text, "01|t|408|\n21|t|hit|\n");
         fs::remove_dir_all(&folder)
     }

@@ -1,18 +1,30 @@
 /** What the window gets from src-tauri, and the saved matches. */
 import { Channel, invoke } from '@tauri-apps/api/core';
 import type { LogMatch } from 'pvp-log';
-import { buildMatch, buildStats, type LogPart } from './data/build';
+import {
+  buildMatch,
+  packDetails,
+  READER_VERSION,
+  type Details,
+} from './data/build';
 import { resultsOf, type GameResults } from './data/results';
-import { buildTimeline } from './data/timeline';
+import { buildStats } from './data/stats';
 import { trust, parseJson } from './trust';
-import type { Match, MatchStats, MatchTimeline, Replay } from './types';
+import type { Match, MatchStats } from './types';
 
-/** Kept in a file of its own, as it's big. */
-export type Details = {
-  timeline?: MatchTimeline;
-  log?: LogPart;
-  replay?: Replay | null;
+/** A match that was read, and its details as they're saved. */
+export type ReadMatch = { match: Match; details: ArrayBuffer };
+
+/** From entering an arena until the next place. */
+export type Visit = {
+  from: number;
+  to: number;
+  /** The time in the log. */
+  entered: string;
+  /** The line that says who is playing. */
+  player: string;
 };
+type Visits = { visits: Visit[]; rest: number; player: string };
 
 type SiteRequest = {
   method: string;
@@ -21,9 +33,6 @@ type SiteRequest = {
   token: string | null;
   body: string | null;
 };
-
-const piped = (data: BlobPart, stream: GenericTransformStream) =>
-  new Response(new Blob([data]).stream().pipeThrough(stream));
 
 const read = async (name: string) => {
   const bytes = trust<ArrayBuffer>(await invoke('read_file', { name }));
@@ -53,8 +62,10 @@ const saveMatches = async (next: Match[]) => {
 const readDetails = async (id: string): Promise<Details> => {
   const bytes = await read(detailsFile(id));
   if (!bytes) return {};
-  const json = piped(bytes, new DecompressionStream('gzip'));
-  return parseJson(await json.text());
+  const json = new Blob([bytes])
+    .stream()
+    .pipeThrough(new DecompressionStream('gzip'));
+  return parseJson(await new Response(json).text());
 };
 
 /** The open match is asked for by several tabs. */
@@ -82,32 +93,30 @@ const save = (change: () => Promise<void>) => {
 
 const SAME_MATCH_MS = 30_000;
 
-const saveMatch = async (log: LogMatch) => {
-  const found = resultsOf(log, results);
-  const match = buildMatch(log, found);
-  const known = await getMatches();
+/** The saved match that `match` is, if it's known. */
+const knownAs = (known: Match[], match: Match) =>
   // ACT and IINACT can have the same match a moment apart.
-  const before = known.find(
+  known.find(
     (m) =>
       m.arena === match.arena &&
-      Math.abs((m.matchStart ?? 0) - log.start) < SAME_MATCH_MS,
+      Math.abs((m.matchStart ?? 0) - (match.matchStart ?? 0)) < SAME_MATCH_MS,
   );
-  const isBetter = !match.estimated || before?.readBy !== match.readBy;
-  if (before && !(before.estimated && isBetter)) return;
-  match.id = before?.id ?? match.id;
-  const { players, stats, deaths, keyActions, replay } = log;
-  const details: Details = {
-    timeline: buildTimeline(log),
-    log: { players, stats, deaths, keyActions },
-    replay,
-  };
-  const file = piped(JSON.stringify(details), new CompressionStream('gzip'));
-  await write(detailsFile(match.id), new Uint8Array(await file.arrayBuffer()));
-  const { isBookmarked, tags } = before ?? {};
-  await saveMatches([
-    ...known.filter((m) => m.id !== match.id),
-    { ...match, isBookmarked, tags },
-  ]);
+
+const addMatches = async (found: ReadMatch[]) => {
+  let known = await getMatches();
+  const files: Promise<unknown>[] = [];
+  for (const { match, details } of found) {
+    const before = knownAs(known, match);
+    const isBetter = !match.estimated || before?.readBy !== match.readBy;
+    if (before && !(before.estimated && isBetter)) continue;
+    const { id = match.id, isBookmarked, tags } = before ?? {};
+    files.push(write(detailsFile(id), new Uint8Array(details)));
+    known = known.filter((m) => m !== before);
+    known.push({ ...match, id, isBookmarked, tags });
+  }
+  if (!files.length) return;
+  await Promise.all(files);
+  await saveMatches(known);
 };
 
 export const api = {
@@ -117,7 +126,19 @@ export const api = {
     listeners.add(listener);
     return () => void listeners.delete(listener);
   },
-  saveMatch: (log: LogMatch) => save(() => saveMatch(log)),
+  saveMatch: (log: LogMatch) =>
+    save(async () => {
+      const match = buildMatch(log, resultsOf(log, results));
+      await addMatches([{ match, details: await packDetails(log) }]);
+    }),
+  addMatches: (found: ReadMatch[]) => save(() => addMatches(found)),
+  /** When the arenas were entered that don't need to be read again. */
+  getEntered: async () =>
+    new Set(
+      (await getMatches())
+        .filter((m) => !m.estimated || m.readBy === READER_VERSION)
+        .map((m) => m.dutyStart),
+    ),
   updateMatches: (ids: string[], change: (match: Match) => Partial<Match>) => {
     const wanted = new Set(ids);
     return save(async () => {
@@ -156,9 +177,16 @@ export const api = {
   /** In the browser. Only ccstats and the Lodestone are allowed. */
   openLink: (url: string) => void invoke('plugin:opener|open_url', { url }),
 
-  /** `since` is the last log that was read, or empty for all of them. */
-  openLogs: (source: string, since: string) =>
-    invoke('open_logs', { source, since }),
+  /** Oldest first. */
+  listLogs: async (source: string) =>
+    trust<string[]>(await invoke('list_logs', { source })),
+  findVisits: async (source: string, file: string) =>
+    trust<Visits>(await invoke('find_visits', { source, file })),
+  readVisit: async (source: string, file: string, { from, to }: Visit) =>
+    trust<ArrayBuffer>(await invoke('read_visit', { source, file, from, to })),
+  /** Follows the log `file` from there, and the ones after it. */
+  openLogs: (source: string, file: string, at: number) =>
+    invoke('open_logs', { source, file, at }),
   /** The next lines. Waits a second if there aren't any. */
   readLogs: async () =>
     trust<{ file: string | null; text: string }>(await invoke('read_logs')),

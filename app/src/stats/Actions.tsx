@@ -7,7 +7,8 @@ import type {
   MatchPlayer,
 } from '../types';
 import type { ReactNode } from 'react';
-import { actionKey, actionSets, combineActions, noSums } from './actionSets';
+import { noSums } from '../data/timeline';
+import { actionKey, actionSets, combineActions } from './actionSets';
 import { actionName, GUARD, PlayerTag } from './describe';
 import { getStatus, iconUrl } from './gameData';
 import {

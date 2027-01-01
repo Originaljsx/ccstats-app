@@ -1,5 +1,5 @@
 /** A match in the website's format, the same as the plugin's WebsiteMatch.cs. */
-import type { Details } from '../api';
+import type { Details } from '../data/build';
 import { WORLDS, type PlayerStats } from 'pvp-log';
 import { TIERS, jobOf, type LogPart } from '../data/build';
 import { aliasOf, matchPlayers } from '../stats/match';
