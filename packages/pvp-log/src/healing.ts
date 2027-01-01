@@ -23,6 +23,7 @@
  * HoTs snapshot the reductions when applied.
  */
 
+import { LandingTracker } from './landing';
 import type { LogLine } from './line';
 import {
   Amounts,
@@ -109,6 +110,9 @@ export const HOT_TICKS: Readonly<Record<number, number>> = {
 /** Ticks can land just after the status is gone. */
 const GRACE_MS = 1500;
 
+/** The log has the KO this long after it happened. */
+const KO_LINE_MS = 2080;
+
 export type HealingStat = {
   total: number;
   /** Action ID, or status ID + STATUS_HEAL -> HP restored. */
@@ -151,6 +155,8 @@ export class HealTracker extends MatchTracker {
 
   private pending = new Map<string, Pending[]>();
 
+  private landing = new LandingTracker(KO_LINE_MS);
+
   /** The last DoT tick per player. It lands just before the HoT tick. */
   private dots = new Map<string, { t: number; amount: number }>();
 
@@ -159,6 +165,7 @@ export class HealTracker extends MatchTracker {
     this.hp.clear();
     this.down.clear();
     this.applied.clear();
+    this.landing.clear();
     this.begin();
   }
 
@@ -169,7 +176,7 @@ export class HealTracker extends MatchTracker {
 
   private tally(to: keyof Tallies, id: string, label: string, amount: number) {
     const player = this.playerOf(id);
-    if (!player || !(amount > 0)) return;
+    if (!player || !amount) return;
     const stat = getOrAdd(this.healing, player, () => ({
       by: {},
       effectiveBy: {},
@@ -233,6 +240,9 @@ export class HealTracker extends MatchTracker {
         ? { id: tgt, label: healLabel(SACRED_CLAIM), amount }
         : { id: src, label, amount };
       this.tally('by', heal.id, heal.label, amount);
+      this.landing.add(f, t, healed, () =>
+        this.tally('by', heal.id, heal.label, -amount),
+      );
       if (!isPlayer(healed)) return;
       if (!claimed && REDUCIBLE.has(action)) {
         this.reduced(amount, this.reductionsOn(healed, t));
@@ -317,7 +327,8 @@ export class HealTracker extends MatchTracker {
     if (on?.src === src) on.until = Math.min(on.until, t + GRACE_MS);
   }
 
-  private died(id: string) {
+  private died(id: string, t: number) {
+    this.landing.died(id, t);
     this.down.delete(id);
     this.hp.set(id, 0);
     this.statuses.forEach((_, key) => {
@@ -335,7 +346,7 @@ export class HealTracker extends MatchTracker {
         this.tick(f, t);
         break;
       case '25':
-        this.died(f[2]);
+        this.died(f[2], t);
         break;
       case '26':
         this.gained(f, t);
@@ -344,6 +355,7 @@ export class HealTracker extends MatchTracker {
         this.lost(f, t);
         break;
       case '37':
+        this.landing.landed(f);
         this.result(f);
         break;
       case '39':

@@ -1,5 +1,6 @@
 /** Scoreboard numbers and ability totals, added up from the log. */
 import { DotTracker } from './dots';
+import { LandingTracker } from './landing';
 import type { LogLine } from './line';
 import {
   type Effect,
@@ -12,10 +13,15 @@ import {
   isPlayer,
 } from './tracker';
 
-/** Hurting the one who was KO'd, or a status on the one who did it. */
-const ASSIST_MS = 11_000;
+/**
+ * Hurting the one who was KO'd, a status on them, or a heal or status on the one
+ * who did it. 10 s in the game, but the log's times are a bit apart.
+ */
+const ASSIST_MS = 10_500;
 /** The log has the KO this long after the last hit at most. */
 const KO_DELAY_MS = 3000;
+/** The log has the KO this long after it happened. Hits land a bit later. */
+const KO_LINE_MS = 2200;
 /** Counts as all the HP they had left. Other actions use this for more. */
 const INSTANT_KO = 0x3d;
 const SEITON_TENCHU = new Set([29515, 29516]);
@@ -70,8 +76,8 @@ type Totals = {
   hit: Map<number, Set<string>>;
   /** Who hurt them, and when, the latest last. */
   hurtBy: Map<string, number>;
-  /** Who put a status on them, and when. */
-  statusBy: Map<string, number>;
+  /** Who healed them or put a status on them, and when. */
+  touchedBy: Map<string, number[]>;
   foes: Set<string>;
 };
 
@@ -86,7 +92,7 @@ const empty = (): Totals => ({
   abilities: new Map(),
   hit: new Map(),
   hurtBy: new Map(),
-  statusBy: new Map(),
+  touchedBy: new Map(),
   foes: new Set(),
 });
 
@@ -94,6 +100,8 @@ export class TotalsTracker extends MatchTracker {
   private players = new Map<string, Totals>();
 
   private dots = new DotTracker();
+
+  private landing = new LandingTracker(KO_LINE_MS);
 
   /** BNpcName IDs of what belongs to the arena. */
   private npcs = new Map<string, number>();
@@ -104,6 +112,7 @@ export class TotalsTracker extends MatchTracker {
     this.players.clear();
     this.npcs.clear();
     this.dots.clear();
+    this.landing.clear();
   }
 
   protected begin() {
@@ -200,11 +209,19 @@ export class TotalsTracker extends MatchTracker {
         return;
       }
       this.hurt(source, target, amount, t);
+      if (source && isPlayer(target)) {
+        this.landing.add(f, t, target, () => {
+          this.of(source).scores.damageDealt -= amount;
+          this.of(target).scores.damageTaken -= amount;
+        });
+      }
       add('damage', amount);
     } else if (type === INSTANT_KO && SEITON_TENCHU.has(ability.id)) {
       this.hurt(source, target, Number(f[24]) || 0, t);
-    } else if (type === HEAL) add('heal', amount);
-    else if (type === MP_LOSS) add('mpDrain', amount);
+    } else if (type === HEAL) {
+      add('heal', amount);
+      this.touched(source, reflected ? f[2] : target, t);
+    } else if (type === MP_LOSS) add('mpDrain', amount);
     else if (type === MP_GAIN) add('mpGain', amount);
     else if (reflected) return;
     else if (type === STATUS_TARGET) add('statusHits');
@@ -219,6 +236,7 @@ export class TotalsTracker extends MatchTracker {
       for (const id of this.dots.tick(f[2], amount, t))
         this.hurt(this.playerOf(id), f[2], 0, t);
     } else if (f[4] === 'DoT') this.hurt(source, f[2], amount, t);
+    else this.touched(source, f[2], t);
     const actor = this.actorOf(f[17]);
     if (!actor || !status) return;
     const ability = this.ability(actor, status, true);
@@ -235,6 +253,7 @@ export class TotalsTracker extends MatchTracker {
   private died(f: LogLine, t: number) {
     if (!isPlayer(f[2])) return;
     this.dots.died(f[2]);
+    this.landing.died(f[2], t);
     const { scores, hurtBy } = this.of(f[2]);
     // The log has no killer when it was damage over time.
     const killer = this.playerOf(f[4]) ?? [...hurtBy.keys()].at(-1);
@@ -248,22 +267,39 @@ export class TotalsTracker extends MatchTracker {
     for (const [id, { scores: theirs }] of this.players) {
       if (id === killer || id === f[2]) continue;
       const hasHurt = ko - (hurtBy.get(id) ?? 0) < ASSIST_MS;
-      if (hasHurt || this.helped(killer, id, ko)) theirs.assists += 1;
+      if (hasHurt || this.helped(killer, f[2], id, ko)) theirs.assists += 1;
     }
     hurtBy.clear();
   }
 
-  private helped(killer: string | undefined, by: string, t: number) {
+  private helped(
+    killer: string | undefined,
+    victim: string,
+    by: string,
+    t: number,
+  ) {
     if (!killer) return false;
-    const { statusBy, foes } = this.of(killer);
+    const { foes } = this.of(killer);
     const isAlly = [...this.of(by).foes].some((id) => foes.has(id));
-    return isAlly && t - (statusBy.get(by) ?? 0) < ASSIST_MS;
+    return (
+      isAlly &&
+      [killer, victim].some((id) =>
+        // The log goes on for 2 s before it has the KO.
+        this.of(id)
+          .touchedBy.get(by)
+          ?.some((at) => at <= t && t - at < ASSIST_MS),
+      )
+    );
+  }
+
+  private touched(source: string | undefined, target: string, t: number) {
+    if (!source || !isPlayer(target)) return;
+    getOrAdd(this.of(target).touchedBy, source, () => []).push(t);
   }
 
   private gained(f: LogLine, t: number) {
     this.dots.gained(f, t);
-    const source = this.playerOf(f[5]);
-    if (source && isPlayer(f[7])) this.of(f[7]).statusBy.set(source, t);
+    this.touched(this.playerOf(f[5]), f[7], t);
   }
 
   protected line(f: LogLine, t: number) {
@@ -275,6 +311,7 @@ export class TotalsTracker extends MatchTracker {
     else if (f[0] === '25') this.died(f, t);
     else if (f[0] === '26') this.gained(f, t);
     else if (f[0] === '30') this.dots.lost(f, t);
+    else if (f[0] === '37') this.landing.landed(f);
   }
 
   /** Hit before the match ended, but the log has the knockout after it. */

@@ -116,6 +116,14 @@ export const AMPLIFICATION: Readonly<Record<number, Modifier | undefined>> = {
   2022: { by: 0.1, on: 'attacker' }, // Saber Dance
 };
 
+/** Left out of the amplification stat, as nobody gives them to others. */
+const OWN_AMPLIFICATION: Readonly<Record<number, Modifier | undefined>> = {
+  3243: { by: 0.15, on: 'attacker' }, // Displacement
+  3242: { by: 0.15, on: 'target', sourceOnly: true }, // Monomachy
+  2994: { by: 0.05, on: 'attacker', perStack: true }, // Hardcore
+  3177: { by: 0.15, on: 'target' }, // Life of the Dragon
+};
+
 /**
  * Invulnerabilities. Mesotes only works against enemies without Lype, so
  * Hallowed Ground gets the credit if both are up.
@@ -318,7 +326,11 @@ export const damageFactor = (
       (by) => Math.log(1 + sign * by),
       (weights) => weights,
     ).reduce((sum, s) => sum + s.amount, 0);
-  return Math.exp(product(MITIGATION, -1) + product(AMPLIFICATION, 1));
+  return Math.exp(
+    product(MITIGATION, -1) +
+      product(AMPLIFICATION, 1) +
+      product(OWN_AMPLIFICATION, 1),
+  );
 };
 
 export type KeyAction = {

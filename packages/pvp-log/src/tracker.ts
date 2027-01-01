@@ -14,6 +14,8 @@ export type Effect = {
   amount: number;
   /** Status id, for effects that apply one. */
   status: number;
+  /** For those, the last byte of what one tick or the barrier is worth. */
+  low: number;
   /** Went to the caster instead of the target. */
   reflected: boolean;
 };
@@ -44,6 +46,7 @@ export const effectsOf = (f: LogLine, at = 8): Effect[] => {
       marker: (flags >> 8) & 0x0f,
       amount: amountOf(value) || 0,
       status: parseInt(value.slice(0, 4), 16) || 0,
+      low: (flags >> 8) & 0xff,
       reflected: (parseInt(value.charAt(4), 16) & 0x8) !== 0,
     });
   }

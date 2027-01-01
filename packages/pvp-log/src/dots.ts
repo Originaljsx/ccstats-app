@@ -3,7 +3,8 @@
  *
  * Ticks arrive as one number per target with no source, and without what a
  * barrier absorbed. The scoreboard counts that part too, so a tick is worked
- * out from its potency and the buffs and debuffs when it was applied.
+ * out from its potency and the buffs and debuffs when it was applied. The hit
+ * that applies it has the last byte of the damage, which makes it exact.
  */
 import { NULLIFYING, damageFactor, type Applied } from './actions';
 import type { LogLine } from './line';
@@ -43,7 +44,11 @@ const DOTS: Readonly<Record<number, Dot | undefined>> = {
 const HEAT_WAVE = 3754;
 const HEAT_WAVE_DAMAGE = 5000;
 
-/** Ticks can land just after the status is gone. */
+/** Spreads Biolysis with the damage it has on the target. */
+const DEPLOYMENT_TACTICS = 29234;
+const BIOLYSIS = 3089;
+
+/** For a missing "wears off" line. */
 const GRACE_MS = 1500;
 /** The boost can be gone just before the hit is logged. */
 const BOOST_GRACE_MS = 200;
@@ -52,14 +57,24 @@ const MIN_SHARE = 0.49;
 
 type StatusOn = Applied & { until: number };
 
+/** Shared by everyone it was spread to. */
+type Hit = {
+  /** Of one tick, before barriers. */
+  damage: number;
+  /** Last byte of it. */
+  low?: number;
+};
+
+/** The nearest number that ends in that byte. */
+const snap = (damage: number, low: number) =>
+  low + 256 * Math.max(0, Math.round((damage - low) / 256));
+
 type Application = {
   /** Player, pet or turret. */
   src: string;
   status: number;
   until: number;
-  isGone?: true;
-  /** Of one tick, before barriers. */
-  damage: number;
+  hit: Hit;
 };
 
 type Tick = {
@@ -79,7 +94,10 @@ export class DotTracker {
   private dots = new Map<string, Map<string, Application>>();
 
   /** By `status|source|target`. */
-  private landing = new Map<string, { t: number; damage: number }>();
+  private landing = new Map<string, { t: number; hit: Hit }>();
+
+  /** By source, the Biolysis they're spreading. */
+  private spreading = new Map<string, Hit | undefined>();
 
   private ticks: Tick[] = [];
 
@@ -113,25 +131,42 @@ export class DotTracker {
   /** The hit decides the damage, and the status comes a moment later. */
   hit(f: LogLine, t: number) {
     const [src, tgt] = [f[2], f[6]];
-    for (const { type, status } of effectsOf(f)) {
+    const isSpread = parseInt(f[4], 16) === DEPLOYMENT_TACTICS;
+    // The first one has it already.
+    if (isSpread && Number(f[45]) === 0) {
+      const from = `${BIOLYSIS}|${src}`;
+      this.spreading.set(
+        src,
+        this.dots.get(tgt)?.get(from)?.hit ??
+          this.landing.get(`${from}|${tgt}`)?.hit,
+      );
+    }
+    for (const { type, status, low } of effectsOf(f)) {
       if (type !== STATUS_TARGET || !DOTS[status]) continue;
-      const damage = this.damageOf(status, src, tgt, t);
-      this.landing.set(`${status}|${src}|${tgt}`, { t, damage });
+      const spread = isSpread ? this.spreading.get(src) : undefined;
+      const damage = snap(this.damageOf(status, src, tgt, t), low);
+      const hit = spread?.low === low ? spread : { damage, low };
+      this.landing.set(`${status}|${src}|${tgt}`, { t, hit });
     }
   }
 
   gained(f: LogLine, t: number) {
     const { status, src, tgt, secs, stacks } = statusOf(f);
     if (DOTS[status]) {
-      const hit = this.landing.get(`${status}|${src}|${tgt}`);
-      const isFromHit = hit && t - hit.t < LANDING_MS;
+      const key = `${status}|${src}|${tgt}`;
+      const landed = this.landing.get(key);
+      this.landing.delete(key);
+      const hit =
+        landed && t - landed.t < LANDING_MS
+          ? landed.hit
+          : { damage: this.damageOf(status, src, tgt, t) };
       getOrAdd(this.dots, tgt, () => new Map<string, Application>()).set(
         `${status}|${src}`,
         {
           src,
           status,
           until: expiry(t, secs, GRACE_MS),
-          damage: isFromHit ? hit.damage : this.damageOf(status, src, tgt, t),
+          hit,
         },
       );
     }
@@ -146,10 +181,7 @@ export class DotTracker {
     const on = this.statuses.get(tgt)?.get(status);
     // Someone else may have re-applied it since.
     if (on?.src === src) on.until = Math.min(on.until, t - 1);
-    const dot = this.dots.get(tgt)?.get(`${status}|${src}`);
-    if (!dot) return;
-    dot.until = Math.min(dot.until, t + GRACE_MS);
-    dot.isGone = true;
+    this.dots.get(tgt)?.delete(`${status}|${src}`);
   }
 
   died(id: string) {
@@ -161,40 +193,40 @@ export class DotTracker {
     const on = this.on(target, t).map(([status]) => status);
     if (!amount && NULLIFYING.some((status) => on.includes(status))) return [];
     const heat = on.includes(HEAT_WAVE) ? HEAT_WAVE_DAMAGE : 0;
-    const left = Math.max(0, amount - heat);
-    const all = [...(this.dots.get(target)?.values() ?? [])].filter(
+    const dots = [...(this.dots.get(target)?.values() ?? [])].filter(
       (dot) => dot.until >= t,
     );
-    const live = all.filter((dot) => !dot.isGone);
-    const isFromLive =
-      live.length > 0 && left <= live.reduce((sum, dot) => sum + dot.damage, 1);
-    const dots = isFromLive ? live : all;
-    this.ticks.push({ target, amount: left, t, dots });
+    this.ticks.push({ target, amount: Math.max(0, amount - heat), t, dots });
     return dots.map((dot) => dot.src);
   }
 
   /** Corrects the damage where the ticks say something else. */
   private settle() {
-    const seen = new Map<Application, number[]>();
+    const seen = new Map<Hit, number[]>();
     this.ticks.forEach(({ amount, dots: [dot, ...others] }) => {
-      if (dot && !others.length) getOrAdd(seen, dot, () => []).push(amount);
+      if (dot && !others.length) getOrAdd(seen, dot.hit, () => []).push(amount);
     });
-    seen.forEach((amounts, dot) => {
-      const most = Math.max(dot.damage, ...amounts);
+    seen.forEach((amounts, hit) => {
+      if (hit.low !== undefined) {
+        const exact = amounts.filter((n) => n && (n & 0xff) === hit.low);
+        if (exact.length) hit.damage = Math.max(...exact);
+        return;
+      }
+      const most = Math.max(hit.damage, ...amounts);
       const repeated = amounts.filter((n, i) => amounts.indexOf(n) !== i);
       // Lower ones are from a barrier that takes the same off each tick.
       const usual = Math.max(0, ...repeated);
-      dot.damage = usual > most * MIN_SHARE ? usual : most;
+      hit.damage = usual > most * MIN_SHARE ? usual : most;
     });
   }
 
   hits(): DotHit[] {
     this.settle();
     return this.ticks.flatMap(({ target, dots }) =>
-      dots.map(({ src, damage }) => ({
+      dots.map(({ src, hit }) => ({
         src,
         target,
-        amount: Math.floor(damage),
+        amount: Math.floor(hit.damage),
       })),
     );
   }
