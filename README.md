@@ -6,7 +6,7 @@ Early version. Scores are added up from the log and can be slightly off.
 
 ## Installing
 
-1. Set up [ACT](https://advancedcombattracker.com) with the FFXIV plugin. OverlayPlugin is needed for replays and time on crystal.
+1. Set up [ACT](https://advancedcombattracker.com) with the FFXIV plugin. With OverlayPlugin, replays also have medicine kits and a smoother crystal.
 2. Download `ccstats-setup.exe` from the [latest release](https://github.com/Originaljsx/ccstats-app/releases/latest). Windows may warn about it, as it isn't signed.
 3. Play with ACT open. Older matches are read from ACT's logs.
 

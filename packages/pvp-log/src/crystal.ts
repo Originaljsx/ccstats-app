@@ -106,7 +106,7 @@ export type ProgressPoint = { t: number; p: number };
 const crystalOf = (replay: Replay) =>
   replay.actors.find((a) => a.kind === 'crystal')?.pos ?? [];
 
-/** Needs OverlayPlugin. Without it the crystal stays where it was first seen. */
+/** Without OverlayPlugin the log has the crystal only every few seconds. */
 export const isCrystalTracked = (replay: Replay) =>
   crystalOf(replay).length > 5;
 
