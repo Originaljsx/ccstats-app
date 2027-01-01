@@ -148,6 +148,11 @@ export const api = {
     trust<{ status: number; text: string }>(
       await invoke('call_site', { request }),
     ),
+  /** The version that's downloaded, if there's a newer one. */
+  findUpdate: async () => trust<string | null>(await invoke('find_update')),
+  /** Closes the app and starts the new one. */
+  installUpdate: () => invoke('install_update'),
+
   /** In the browser. Only ccstats and the Lodestone are allowed. */
   openLink: (url: string) => void invoke('plugin:opener|open_url', { url }),
 

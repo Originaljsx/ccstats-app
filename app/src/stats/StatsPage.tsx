@@ -19,6 +19,7 @@ import { Jobs, Players } from './StatTables';
 import { useSettings } from './settings';
 import SettingsWindow, { type Tab as SettingsTab } from './SettingsWindow';
 import Summary from './Summary';
+import Update from './Update';
 import { parseJson, trust } from '../trust';
 import { ShareQuestion } from '../upload/WebsiteSettings';
 
@@ -156,6 +157,7 @@ const StatsPage = () => {
           <div className="im-disabled">{t('Loading...')}</div>
         )}
       </div>
+      <Update />
     </div>
   );
 };

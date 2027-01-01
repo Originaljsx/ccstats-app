@@ -404,11 +404,12 @@ dependencies = [
 
 [[package]]
 name = "ccstats"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "game-data",
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "tauri-plugin-opener",

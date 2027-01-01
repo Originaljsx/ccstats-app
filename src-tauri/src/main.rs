@@ -4,6 +4,7 @@ mod files;
 mod log;
 mod results;
 mod site;
+mod update;
 
 use log::{Batch, Logs};
 use serde_json::Value;
@@ -103,6 +104,7 @@ fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(Reading::default())
+        .manage(update::Ready::default())
         .invoke_handler(tauri::generate_handler![
             read_file,
             write_file,
@@ -110,7 +112,9 @@ fn main() {
             open_logs,
             read_logs,
             watch_results,
-            site::call_site
+            site::call_site,
+            update::find_update,
+            update::install_update
         ]);
     if let Err(error) = app.run(tauri::generate_context!()) {
         eprintln!("{error}");

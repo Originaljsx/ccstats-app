@@ -422,6 +422,10 @@ const ja: Record<string, string> = {
   Eruption: '噴火',
   'The volcano erupts: bomb cores are falling.':
     '火山が噴火し、ボムが降ってくる。',
+  'Update Available': 'アップデートがあります',
+  'Version {0} is ready to install.': 'バージョン {0} をインストールできます。',
+  'Install Now': '今すぐインストール',
+  'Remind Me Later': '後で',
   'Other folder': '他のフォルダー',
   'Network logs': 'ネットワークログ',
   'Where matches are read from. ACT needs the FFXIV plugin. Pick another folder if you moved the logs.':

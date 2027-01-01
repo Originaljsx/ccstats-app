@@ -1,5 +1,9 @@
 name: Build
 
+# Every push to main builds the app and keeps it as the "test" release.
+# A new version in src-tauri/Cargo.toml is also published, and the app offers it
+# as an update. Its notes are the body of that commit.
+
 on:
   push:
     branches: [main]
@@ -28,6 +32,7 @@ jobs:
       - run: npm test
 
   windows:
+    needs: check
     runs-on: windows-latest
     permissions:
       contents: write
@@ -48,6 +53,8 @@ jobs:
       - run: npx tauri build
       - run: cargo test --release -- --include-ignored
       - run: ./scripts/smoke-test.ps1 | Tee-Object smoke.txt
+      - name: Try an update
+        run: node scripts/update-test.mjs (Get-Item target\release\bundle\nsis\*-setup.exe).FullName "$env:LOCALAPPDATA\ccstats\ccstats.exe"
       # The newest build, always under the same release.
       - if: always()
         env:
@@ -56,3 +63,16 @@ jobs:
           gh release view test || gh release create test --prerelease --title 'Test build' --notes 'The newest build of main.'
           $files = Get-ChildItem target\release\bundle\nsis\*-setup.exe, smoke.png, smoke.txt -ErrorAction SilentlyContinue
           gh release upload test $files.FullName --clobber
+      - name: Publish a new version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -1)
+          if gh release view "v$version" > /dev/null 2>&1; then exit 0; fi
+          cp target/release/bundle/nsis/*_"$version"_x64-setup.exe ccstats-setup.exe
+          sha256=$(sha256sum ccstats-setup.exe | cut -d' ' -f1)
+          printf '{"version":"%s","sha256":"%s"}' "$version" "$sha256" > latest.json
+          git log -1 --format=%b > notes.md
+          grep -q '[^[:space:]]' notes.md || git log -1 --format='%s' > notes.md
+          gh release create "v$version" ccstats-setup.exe latest.json --target "$GITHUB_SHA" --title "$version" --notes-file notes.md
