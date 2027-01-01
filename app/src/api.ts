@@ -92,7 +92,8 @@ const saveMatch = async (log: LogMatch) => {
       m.arena === match.arena &&
       Math.abs((m.matchStart ?? 0) - log.start) < SAME_MATCH_MS,
   );
-  if (before && (!before.estimated || match.estimated)) return;
+  const isBetter = !match.estimated || before?.readBy !== match.readBy;
+  if (before && !(before.estimated && isBetter)) return;
   match.id = before?.id ?? match.id;
   const { players, stats, deaths, keyActions, replay } = log;
   const details: Details = {

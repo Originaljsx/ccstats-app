@@ -266,6 +266,8 @@ export type Match = {
   matchType?: string;
   /** Scores added up from the log, as the results screen wasn't seen. */
   estimated?: boolean;
+  /** READER_VERSION when it was read. */
+  readBy?: number;
   territoryId?: number;
   winner: TeamName | 'Unknown';
   localPlayer?: string;

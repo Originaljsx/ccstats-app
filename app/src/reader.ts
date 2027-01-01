@@ -1,6 +1,7 @@
 /** Reads ACT's log while the app is open and saves the matches in it. */
 import { MatchReader, type LogMatch } from 'pvp-log';
 import { api } from './api';
+import { READER_VERSION } from './data/build';
 import { getSettings } from './stats/settings';
 import { website } from './upload/service';
 
@@ -10,7 +11,8 @@ const RESULTS_WAIT_MS = 30_000;
 /** Without new lines, the match is over. */
 const QUIET_MS = 5000;
 
-const lastLogKey = (source: string) => `ccstats.lastLog.${source}`;
+const lastLogKey = (source: string) =>
+  `ccstats.lastLog.${READER_VERSION}.${source}`;
 const RETRY_MS = 5000;
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
