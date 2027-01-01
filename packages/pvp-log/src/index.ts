@@ -1,4 +1,5 @@
 export * from './actions';
+export * from './crystal';
 export * from './data';
 export * from './deaths';
 export * from './healing';
@@ -7,5 +8,6 @@ export * from './match';
 export * from './replay';
 export * from './shields';
 export * from './teams';
+export * from './totals';
 export * from './types';
 export * from './uses';

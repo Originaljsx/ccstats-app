@@ -47,14 +47,3 @@ export const findTeams = (
   }
   return { byId, ours, theirs };
 };
-
-/** How far the crystal is from the middle, towards the enemies' side. */
-export const crystalProgress = (crystal: Point, { ours, theirs }: Teams) => {
-  const lane = { x: theirs.x - ours.x, y: theirs.y - ours.y };
-  const length = Math.hypot(lane.x, lane.y);
-  if (length === 0) return 0;
-  const middle = center([ours, theirs]);
-  return (
-    ((crystal.x - middle.x) * lane.x + (crystal.y - middle.y) * lane.y) / length
-  );
-};

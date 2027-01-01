@@ -10,6 +10,7 @@ import { splitLine, type LogLine } from './line';
 import { ReplayBuilder } from './replay';
 import { ShieldTracker, type ShieldStat } from './shields';
 import { findTeams, type Point } from './teams';
+import { TotalsTracker, type AbilityTotals, type Scores } from './totals';
 import { MATCH_END, MATCH_START, isPlayer, type Amounts } from './tracker';
 import type { Replay } from './types';
 import { UseTracker, type AbilityUses } from './uses';
@@ -32,6 +33,9 @@ export type PlayerStats = {
   amplified?: { total: number; by: Amounts };
   healed?: HealingStat;
   uses?: AbilityUses;
+  /** Estimates, see totals.ts. */
+  scores?: Scores;
+  abilities?: AbilityTotals[];
 };
 
 export type LogMatch = {
@@ -157,12 +161,13 @@ const createTrackers = (start: number) => {
   const actions = new ActionTracker(start);
   const healing = new HealTracker(start);
   const uses = new UseTracker(start);
+  const totals = new TotalsTracker(start);
   const deaths = new DeathTracker(start);
   const replay = new ReplayBuilder(start);
   shields.onAbsorbed = (owner, hp, t) => actions.absorbed(owner, hp, t);
   // Actions run before the shields, so a hit sees the statuses from when it
   // landed.
-  const trackers = [actions, shields, healing, uses, deaths, replay];
+  const trackers = [actions, shields, healing, uses, totals, deaths, replay];
 
   const results = () => {
     const by = {
@@ -171,6 +176,7 @@ const createTrackers = (start: number) => {
       amplified: actions.amplified(),
       healed: healing.healed(),
       uses: uses.result(),
+      totals: totals.result(),
     };
     const stats: Record<string, PlayerStats> = {};
     for (const id of new Set(Object.values(by).flatMap(Object.keys))) {
@@ -180,6 +186,7 @@ const createTrackers = (start: number) => {
         amplified: by.amplified[id],
         healed: by.healed[id],
         uses: by.uses[id],
+        ...by.totals[id],
       };
     }
     return {

@@ -1,0 +1,109 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod files;
+mod log;
+mod results;
+
+use log::{Batch, Logs};
+use serde_json::Value;
+use std::path::PathBuf;
+use std::sync::{Mutex, PoisonError};
+use std::thread;
+use std::time::Duration;
+use tauri::ipc::{Channel, InvokeBody, Request, Response};
+use tauri::{AppHandle, Manager, State};
+
+const LOG_FOLDER: &str = r"Advanced Combat Tracker\FFXIVLogs";
+const NEW_LINES: Duration = Duration::from_secs(1);
+
+#[derive(Default)]
+struct Reading(Mutex<Option<Logs>>);
+
+type Result<T> = std::result::Result<T, String>;
+
+fn text(error: impl ToString) -> String {
+    error.to_string()
+}
+
+fn data_folder(app: &AppHandle) -> Result<PathBuf> {
+    app.path().app_data_dir().map_err(text)
+}
+
+/// Empty if it isn't there.
+#[tauri::command(async)]
+fn read_file(app: AppHandle, name: &str) -> Result<Response> {
+    let path = files::path_in(&data_folder(&app)?, name).map_err(text)?;
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(Response::new(bytes)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Response::new(vec![])),
+        Err(error) => Err(text(error)),
+    }
+}
+
+#[tauri::command(async)]
+fn write_file(app: AppHandle, request: Request) -> Result<()> {
+    let name = request
+        .headers()
+        .get("name")
+        .and_then(|name| name.to_str().ok())
+        .ok_or("No name")?;
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("No bytes".into());
+    };
+    let path = files::path_in(&data_folder(&app)?, name).map_err(text)?;
+    files::save(&path, bytes).map_err(text)
+}
+
+/// Empty if it can't be downloaded and never was.
+#[tauri::command(async)]
+fn model(app: AppHandle, path: &str) -> Result<Response> {
+    let folder = app.path().app_cache_dir().map_err(text)?;
+    Ok(Response::new(
+        files::model(&folder, path).unwrap_or_default(),
+    ))
+}
+
+/// Starts over with the log `since` and the ones after it.
+#[tauri::command]
+fn open_logs(app: AppHandle, reading: State<Reading>, since: String) -> Result<()> {
+    let folder = app.path().data_dir().map_err(text)?.join(LOG_FOLDER);
+    let mut logs = reading.0.lock().unwrap_or_else(PoisonError::into_inner);
+    *logs = Some(Logs::new(folder, since));
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn read_logs(reading: State<Reading>) -> Result<Batch> {
+    let read = || {
+        let mut logs = reading.0.lock().unwrap_or_else(PoisonError::into_inner);
+        logs.as_mut()
+            .map_or_else(|| Ok(Batch::default()), Logs::read)
+    };
+    let batch = read().map_err(text)?;
+    if !batch.text.is_empty() {
+        return Ok(batch);
+    }
+    thread::sleep(NEW_LINES);
+    read().map_err(text)
+}
+
+#[tauri::command]
+fn watch_results(on_results: Channel<Value>) {
+    thread::spawn(move || results::watch(|found| on_results.send(found).is_ok()));
+}
+
+fn main() {
+    let app = tauri::Builder::default()
+        .manage(Reading::default())
+        .invoke_handler(tauri::generate_handler![
+            read_file,
+            write_file,
+            model,
+            open_logs,
+            read_logs,
+            watch_results
+        ]);
+    if let Err(error) = app.run(tauri::generate_context!()) {
+        eprintln!("{error}");
+    }
+}

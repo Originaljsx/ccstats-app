@@ -1,0 +1,46 @@
+/** Reads ACT's log while the app is open and saves the matches in it. */
+import { MatchReader, type LogMatch } from 'pvp-log';
+import { api } from './api';
+
+/** Without the results screen, a match is saved once it can't come anymore. */
+const RESULTS_WAIT_MS = 30_000;
+
+const LAST_LOG_KEY = 'ccstats.lastLog';
+const RETRY_MS = 5000;
+
+const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+export const startReader = async () => {
+  const reader = new MatchReader();
+  let last: LogMatch | undefined;
+
+  const ended = (match: LogMatch) => {
+    last = match;
+    const isOld = Date.now() - match.end > RESULTS_WAIT_MS;
+    if (isOld) return api.saveMatch(match);
+    setTimeout(() => void api.saveMatch(match), RESULTS_WAIT_MS);
+    return undefined;
+  };
+
+  void api.watchResults(() => {
+    // They can also come before the end of the match does.
+    if (last) void api.saveMatch(last);
+  });
+  await api.openLogs(localStorage.getItem(LAST_LOG_KEY) ?? '');
+  const readNext = async () => {
+    const { file, text } = await api.readLogs();
+    if (file) localStorage.setItem(LAST_LOG_KEY, file);
+    for (const line of text.split(/\r?\n/)) {
+      const match = reader.add(line);
+      if (match) await ended(match);
+    }
+  };
+  for (;;) {
+    try {
+      await readNext();
+    } catch (error) {
+      console.warn('Log not read:', error);
+      await wait(RETRY_MS);
+    }
+  }
+};

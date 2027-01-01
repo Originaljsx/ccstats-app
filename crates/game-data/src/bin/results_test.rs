@@ -1,21 +1,17 @@
 //! Checks that the results screen can be read while ACT runs. Run it, play a
 //! match, and compare what it prints with the game.
 
-use game_data::frame::{handshake, Frames, Message, OutOfStep, Packet};
+use game_data::frame::{Message, Packet};
+use game_data::pipe;
 use game_data::results::{self, Results};
 use game_data::zone::Duties;
 use serde_json::{json, Value};
 use std::collections::{HashSet, VecDeque};
-use std::fs::{self, File, OpenOptions};
+use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
-use std::process::Command;
 use std::thread::sleep;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-
-const PIPES: &str = r"\\.\pipe\";
-const PIPE_PREFIX: &str = "deucalion-";
-const GAME: &str = "ffxiv_dx11.exe";
 
 const ADMIN: &str = "\
 Not allowed to connect. Close this, right-click it, and choose Run as administrator.
@@ -231,66 +227,12 @@ fn print_results(results: &Results) {
     }
 }
 
-/// Deucalion names its pipe after the game's process ID.
-fn find_pipes() -> Vec<PathBuf> {
-    let listed: Vec<PathBuf> = fs::read_dir(PIPES)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        .filter(|name| name.starts_with(PIPE_PREFIX))
-        .map(|name| PathBuf::from(format!("{PIPES}{name}")))
-        .collect();
-    if !listed.is_empty() {
-        return listed;
-    }
-    game_processes()
-        .into_iter()
-        .map(|id| PathBuf::from(format!("{PIPES}{PIPE_PREFIX}{id}")))
-        .collect()
-}
-
-fn game_processes() -> Vec<u32> {
-    let filter = format!("IMAGENAME eq {GAME}");
-    Command::new("tasklist")
-        .args(["/FI", &filter, "/FO", "CSV", "/NH"])
-        .output()
-        .map(|output| process_ids(&String::from_utf8_lossy(&output.stdout)))
-        .unwrap_or_default()
-}
-
-/// Lines like "ffxiv_dx11.exe","1234","Console","1","2,000,000 K"
-fn process_ids(csv: &str) -> Vec<u32> {
-    csv.lines()
-        .map(|line| line.split(',').map(|field| field.trim_matches('"')))
-        .filter_map(|mut fields| {
-            (fields.next()? == GAME)
-                .then(|| fields.next()?.parse().ok())
-                .flatten()
-        })
-        .collect()
-}
-
 fn listen(pipe: &mut (impl Read + Write), listener: &mut Listener) -> io::Result<()> {
-    pipe.write_all(&handshake("CCSTATS"))?;
-    let mut frames = Frames::default();
-    let mut buffer = vec![0; 1 << 16];
-    loop {
-        let size = pipe.read(&mut buffer)?;
-        if size == 0 {
-            return Ok(());
-        }
-        frames.push(&buffer[..size]);
-        loop {
-            match frames.take() {
-                Ok(Some(Message::Packet(packet))) => listener.on_packet(packet),
-                Ok(Some(Message::Debug(text))) => listener.report.write("deucalion", json!(text)),
-                Ok(Some(Message::Other)) => {}
-                Ok(None) => break,
-                Err(OutOfStep) => return Err(io::Error::other("lost track of the data")),
-            }
-        }
-    }
+    pipe::listen(pipe, |message| match message {
+        Message::Packet(packet) => listener.on_packet(packet),
+        Message::Debug(text) => listener.report.write("deucalion", json!(text)),
+        Message::Other => {}
+    })
 }
 
 fn main() {
@@ -312,7 +254,7 @@ fn main() {
         .write("start", json!(env!("CARGO_PKG_VERSION")));
     let mut status = "";
     loop {
-        let pipes = find_pipes();
+        let pipes = pipe::find();
         if pipes.is_empty() {
             say(
                 &mut status,
@@ -359,6 +301,8 @@ fn say(status: &mut &'static str, text: &'static str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use game_data::frame::handshake;
+    use std::fs;
 
     struct FakePipe(io::Cursor<Vec<u8>>, Vec<u8>);
 
@@ -386,12 +330,6 @@ mod tests {
         out.extend([3, 1, 0, 0, 0]);
         out.extend(data);
         out
-    }
-
-    #[test]
-    fn finds_the_game() {
-        let csv = "\"ffxiv_dx11.exe\",\"1234\",\"Console\",\"1\",\"2,000 K\"\r\nINFO: none\r\n";
-        assert_eq!(process_ids(csv), [1234]);
     }
 
     #[test]

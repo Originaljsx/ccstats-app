@@ -1,0 +1,32 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ccstats",
+  "identifier": "app.ccstats",
+  "build": {
+    "beforeDevCommand": "npm run dev --workspace app",
+    "beforeBuildCommand": "npm run build --workspace app",
+    "devUrl": "http://localhost:1420",
+    "frontendDist": "../app/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "ccstats",
+        "width": 1100,
+        "height": 850,
+        "minWidth": 700,
+        "minHeight": 500,
+        "backgroundColor": "#111111"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' blob: data: https://v2.xivapi.com; connect-src 'self' ipc: http://ipc.localhost blob: data: https://v2.xivapi.com; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["icons/icon.ico", "icons/icon.png"],
+    "windows": { "nsis": { "languages": ["English", "Japanese"] } }
+  }
+}
