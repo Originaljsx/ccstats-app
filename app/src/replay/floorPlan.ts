@@ -1,13 +1,11 @@
 /**
- * Floor plan for the replay, from the game's map texture on XIVAPI.
+ * Floor plan for the replay, from the game's map.
  * Falls back to one drawn from where players walked.
  */
+import { ARENAS } from 'pvp-log';
 import { cached, newCanvas, useLoaded } from './models';
 import type { Terrain } from './terrain';
-import { parseJson, trust } from '../trust';
 
-const API = 'https://v2.xivapi.com/api';
-const CACHE_KEY = 'xivr.ccreplay.maps.v1';
 const MAP_PX = 2048;
 
 export type FloorPlan = {
@@ -21,52 +19,17 @@ export type FloorPlan = {
   scale: number;
 };
 
-type MapRow = {
-  id: string;
-  sizeFactor: number;
-  offsetX: number;
-  offsetY: number;
-};
-
-type ApiRow = {
-  fields?: {
-    Map?: {
-      fields?: {
-        Id?: string;
-        SizeFactor?: number;
-        OffsetX?: number;
-        OffsetY?: number;
-      };
-    };
-  };
-};
-
-const fetchMapRow = async (zone: number): Promise<MapRow> => {
-  const cache = parseJson<Partial<Record<number, MapRow>>>(
-    localStorage.getItem(CACHE_KEY) ?? '{}',
-  );
-  const known = cache[zone];
-  if (known) return known;
-  const response = await fetch(
-    `${API}/sheet/TerritoryType/${zone}?fields=Map.Id,Map.SizeFactor,Map.OffsetX,Map.OffsetY`,
-  );
-  if (!response.ok) throw new Error(`XIVAPI ${response.status}`);
-  const { fields } = trust<ApiRow>(await response.json());
-  const map = fields?.Map?.fields;
-  if (!map?.Id || !map.SizeFactor) throw new Error('No map for zone');
-  const row = {
-    id: map.Id,
-    sizeFactor: map.SizeFactor,
-    offsetX: map.OffsetX ?? 0,
-    offsetY: map.OffsetY ?? 0,
-  };
-  localStorage.setItem(CACHE_KEY, JSON.stringify({ ...cache, [zone]: row }));
-  return row;
-};
+/** In the order the game numbers their maps, from 1. */
+const ZONES = Object.values(ARENAS).map(({ territory, custom }) => [
+  territory,
+  custom,
+]);
+/** The middle of Bayside and Archeia Harmonias is at 100, 100. */
+const FIRST_MOVED = 6;
+const SCALE = 4;
 
 export const loadImage = async (url: string) => {
   const image = new Image();
-  image.crossOrigin = 'anonymous';
   image.src = url;
   await image.decode();
   return image;
@@ -112,8 +75,8 @@ const DIM = 'rgba(0, 0, 0, 0.4)';
 
 /** On the game's maps the floor is lighter and bluer than the paper. */
 const loadPlan = async (zone: number): Promise<FloorPlan> => {
-  const row = await fetchMapRow(zone);
-  const map = await loadImage(`${API}/asset/map/${row.id}`);
+  const number = ZONES.findIndex((zones) => zones.includes(zone)) + 1;
+  const map = await loadImage(`icons/map${number}.webp`);
   const picture = newCanvas(MAP_PX, MAP_PX);
   const ctx = picture.getContext('2d', { willReadFrequently: true });
   if (!ctx) throw new Error('No canvas');
@@ -129,13 +92,13 @@ const loadPlan = async (zone: number): Promise<FloorPlan> => {
   if (share < 0.002 || share > 0.6) throw new Error('No floor on the map');
   ctx.fillStyle = DIM;
   ctx.fillRect(0, 0, MAP_PX, MAP_PX);
-  const scale = row.sizeFactor / 100;
+  const origin = -MAP_PX / 2 / SCALE + (number >= FIRST_MOVED ? 100 : 0);
   return {
     canvas: paint(floor),
     picture,
-    scale,
-    originX: -MAP_PX / 2 / scale - row.offsetX,
-    originY: -MAP_PX / 2 / scale - row.offsetY,
+    scale: SCALE,
+    originX: origin,
+    originY: origin,
   };
 };
 

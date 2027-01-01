@@ -300,9 +300,6 @@ export const ImTabBar = <T extends string>({
   </div>
 );
 
-/** Once one icon fails, the others show text right away. */
-let offline = false;
-
 const Icon = ({
   icon,
   name,
@@ -315,7 +312,7 @@ const Icon = ({
   size: number;
   color: string;
 }) => {
-  const [failed, setFailed] = useState(offline);
+  const [failed, setFailed] = useState(false);
   if (!icon || failed) {
     return (
       <span
@@ -334,10 +331,7 @@ const Icon = ({
       width={size}
       height={size}
       draggable={false}
-      onError={() => {
-        offline = true;
-        setFailed(true);
-      }}
+      onError={() => setFailed(true)}
     />
   );
 };
@@ -369,18 +363,8 @@ export const StatusIcon = ({
 }) => <Icon icon={getStatus(id)?.icon} name="?" size={size} color="#555" />;
 
 export const MedkitIcon = () => (
-  <span
-    className="im-job-fallback"
-    style={{
-      width: 24,
-      height: 24,
-      background: '#2f7d32',
-      color: '#fff',
-      fontSize: 17,
-    }}
-  >
-    +
-  </span>
+  // Its corners reach past the square, as in the plugin.
+  <img className="-m-[10px] max-w-none" src="icons/medkit.webp" alt="" width={44} />
 );
 
 export type ImColumn<T> = {

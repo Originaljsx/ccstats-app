@@ -57,7 +57,6 @@ export const gameIcon = (id: number) => {
   let image = images.get(id);
   if (!image) {
     image = new Image();
-    image.crossOrigin = 'anonymous';
     image.src = iconUrl(id);
     images.set(id, image);
   }

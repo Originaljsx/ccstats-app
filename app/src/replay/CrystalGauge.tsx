@@ -1,6 +1,6 @@
 /**
  * Match gauge, same layout as in game. The frame and clock are cut from the
- * game's texture on XIVAPI, and left out if that fails.
+ * game's texture.
  */
 import { t as tr } from '../lang';
 import type { Match, ProgressPoint, MatchTimeline } from '../types';
@@ -12,8 +12,7 @@ import { loadImage } from './floorPlan';
 import type { ReplayModel } from './model';
 import { cached, newCanvas, useLoaded } from './models';
 
-const ATLAS =
-  'https://v2.xivapi.com/api/asset?path=ui/uld/PvPMKSGauge_hr1.tex&format=png';
+const ATLAS = 'icons/gauge.webp';
 
 const BLUE = '#3f8fe8';
 const RED = '#e0453c';
