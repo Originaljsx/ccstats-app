@@ -13,7 +13,8 @@ const [A, B, C, D] = ['10000001', '10000002', '10000003', '10000004'];
 
 const read = (lines: string[]) => {
   const reader = new MatchReader();
-  return lines.flatMap((line) => reader.add(line) ?? []);
+  const matches = lines.flatMap((line) => reader.add(line) ?? []);
+  return [...matches, ...[reader.rest() ?? []].flat()];
 };
 
 const MATCH = [
@@ -58,4 +59,11 @@ test('skips other places and matches without an end', () => {
     read([`01|${ts(0)}|81|Limsa Lominsa|hash`, ...MATCH.slice(1)]),
   ).toEqual([]);
   expect(read([...MATCH.slice(0, -1), ...MATCH])).toHaveLength(1);
+});
+
+test('counts a knockout the log only has after the end', () => {
+  const ko = (s: number) => `25|${ts(s)}|${C}|Player 3|${A}|Player 1|hash`;
+  const [match] = read([...MATCH, ko(331), ko(340)]);
+  expect(match!.deaths).toEqual([{ player: C, killer: A, t: match!.end }]);
+  expect(match!.stats[A]?.scores?.kills).toBe(1);
 });

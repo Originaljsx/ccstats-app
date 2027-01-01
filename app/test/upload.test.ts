@@ -18,7 +18,7 @@ const command = (s: number, id: string) =>
   `33|${ts(s)}|80039C65|${id}|12C|00|00|00|hash`;
 
 const reader = new MatchReader();
-const [log] = [
+[
   `01|${ts(0)}|45C|the Clockwork Castletown|hash`,
   `02|${ts(0)}|10000001|Player 1|hash`,
   joined('10000001', '13', -88),
@@ -26,7 +26,8 @@ const [log] = [
   joined('10000003', '29', 86),
   command(30, '40000001'),
   command(330, '40000002'),
-].flatMap((line) => reader.add(line) ?? []);
+].forEach((line) => reader.add(line));
+const log = reader.rest();
 
 const scored = (name: string, job: number, team: number) => ({
   name,

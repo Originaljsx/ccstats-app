@@ -4,6 +4,7 @@ import {
   crystalProgress,
   LIMIT_BREAKS,
   WORLDS,
+  type AbilityTotals,
   type LogMatch,
   type Replay,
   type ReplayEvent,
@@ -98,7 +99,7 @@ const thin = (points: ProgressPoint[]) => {
 };
 
 export const buildTimeline = (log: LogMatch): MatchTimeline | undefined => {
-  const { replay, arena, players, stats, deaths, arenaLog } = log;
+  const { replay, arena, players, stats, deaths, npcs, arenaLog } = log;
   if (!replay) return undefined;
   const { t0, actors } = replay;
   const byId = new Map(players.map((p) => [p.id, p]));
@@ -153,7 +154,7 @@ export const buildTimeline = (log: LogMatch): MatchTimeline | undefined => {
       };
     });
 
-  const kills = deaths.map(({ player, killer, t }): Kill => {
+  const kills = deaths.map(({ player, killer = '', npc, t }): Kill => {
     const victim = stateOf(replay, indexOf(player), t - t0);
     const by = byId.get(killer);
     return {
@@ -161,6 +162,7 @@ export const buildTimeline = (log: LogMatch): MatchTimeline | undefined => {
       victim: byId.get(player)?.name ?? '',
       victimWorld: worldOf(player),
       victimSnapshot: { ...victim, hp: 0, mp: 0, shield: 0 },
+      ...(npc && { killerNpc: npc }),
       ...(by && {
         killer: by.name,
         killerWorld: worldOf(killer),
@@ -179,17 +181,8 @@ export const buildTimeline = (log: LogMatch): MatchTimeline | undefined => {
     )
       .filter(({ t }) => t <= log.end)
       .map(({ t, p }) => ({ t, p: Math.round(p) }));
-  const actions: Record<string, ActionSummary[]> = {};
-  const keyCasts: MatchTimeline['keyCasts'] = {};
-  for (const { id, name } of players) {
-    const abilities = stats[id]?.abilities ?? [];
-    const alias = `${name} ${worldOf(id)}`;
-    const casts = (action: number) =>
-      abilities
-        .filter((a) => !a.isStatus && a.id === action)
-        .reduce((sum, a) => sum + a.casts, 0);
-    const medkits = arenaLog.pickups.filter((p) => p.player === id).length;
-    const rows = abilities.map(
+  const rowsOf = (abilities: AbilityTotals[]) =>
+    abilities.map(
       (ability): ActionSummary => ({
         ...ability,
         on: Object.fromEntries(
@@ -200,6 +193,17 @@ export const buildTimeline = (log: LogMatch): MatchTimeline | undefined => {
         ),
       }),
     );
+  const actions: Record<string, ActionSummary[]> = {};
+  const keyCasts: MatchTimeline['keyCasts'] = {};
+  for (const { id, name } of players) {
+    const abilities = stats[id]?.abilities ?? [];
+    const alias = `${name} ${worldOf(id)}`;
+    const casts = (action: number) =>
+      abilities
+        .filter((a) => !a.isStatus && a.id === action)
+        .reduce((sum, a) => sum + a.casts, 0);
+    const medkits = arenaLog.pickups.filter((p) => p.player === id).length;
+    const rows = rowsOf(abilities);
     if (medkits) {
       rows.push({
         ...noSums(),
@@ -225,6 +229,9 @@ export const buildTimeline = (log: LogMatch): MatchTimeline | undefined => {
   return {
     limitBreaks,
     kills,
+    npcActions: Object.fromEntries(
+      Object.entries(npcs).map(([id, abilities]) => [id, rowsOf(abilities)]),
+    ),
     mapEvents: arenaLog.specials.map((timestamp) => ({
       timestamp,
       type: 'SpecialEvent',

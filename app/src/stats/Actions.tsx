@@ -23,6 +23,7 @@ import {
   type ImColumn,
 } from './imgui';
 import { aliasOf, findPlayer, num, pct, TEAMS } from './match';
+import { npcName } from './npcs';
 import { sortedTeam } from './MatchHeader';
 import { getSettings, useSettings } from './settings';
 import type { TabProps } from './view';
@@ -478,14 +479,21 @@ const Actions = (props: TabProps) => {
   } = props;
   const players = TEAMS.flatMap((team) => sortedTeam(match, team)).map(aliasOf);
   const { stretchColumns } = useSettings();
-  const own = timeline.actions[source] ?? [];
-  const all = [...own, unknownOf(findPlayer(match, source), own)];
+  const npcs = new Map(
+    Object.entries(timeline.npcActions ?? {}).map(([id, actions]) => [
+      npcName(id),
+      actions,
+    ]),
+  );
+  const byNpc = npcs.get(source);
+  const own = byNpc ?? timeline.actions[source] ?? [];
+  const all = byNpc ?? [...own, unknownOf(findPlayer(match, source), own)];
   return (
     <div className="flex flex-col flex-1 min-h-0">
       <div className="flex items-center gap-2 mb-1.5">
         <ImCombo
           value={source}
-          options={['ALL', ...players]}
+          options={['ALL', ...players, ...npcs.keys()]}
           onChange={(chosen) => change({ source: chosen })}
           width="25%"
         />

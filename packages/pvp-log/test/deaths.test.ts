@@ -20,7 +20,7 @@ const ability = (
 const death = (victim: string, by: string) => `25|ts|${victim}|x|${by}|x|hash`;
 
 test('reads MP and Guard state at each knockout', () => {
-  const tracker = new DeathTracker(0);
+  const tracker = new DeathTracker(0, () => ({ killer: B }));
   const lines: [number, string][] = [
     [10_000, ability(A, GUARD, A, 50000, 8000)],
     [20_000, ability(B, HIT, A, 30000, 6500)],

@@ -60,6 +60,9 @@ export type AbilityTotals = Sums & {
   on: Record<string, Sums>;
 };
 
+/** Who a knockout counts for, and what in the arena did it. */
+export type Credit = { killer?: string; npc?: number };
+
 type Totals = {
   scores: Scores;
   abilities: Map<string, AbilityTotals>;
@@ -92,8 +95,14 @@ export class TotalsTracker extends MatchTracker {
 
   private dots = new DotTracker();
 
+  /** BNpcName IDs of what belongs to the arena. */
+  private npcs = new Map<string, number>();
+
+  private credits = new Map<string, Credit>();
+
   protected clear() {
     this.players.clear();
+    this.npcs.clear();
     this.dots.clear();
   }
 
@@ -106,6 +115,16 @@ export class TotalsTracker extends MatchTracker {
 
   private of(id: string) {
     return getOrAdd(this.players, id, empty);
+  }
+
+  /** Of their last knockout. */
+  creditOf(victim: string): Credit {
+    return this.credits.get(victim) ?? {};
+  }
+
+  /** NPCs are kept with the players, under their BNpcName ID. */
+  private actorOf(id: string) {
+    return this.playerOf(id) ?? this.npcs.get(id)?.toString();
   }
 
   private ability(player: string, id: number, isStatus?: true) {
@@ -139,16 +158,17 @@ export class TotalsTracker extends MatchTracker {
 
   private action(f: LogLine, t: number) {
     const source = this.playerOf(f[2]);
-    if (!source) {
+    const actor = this.actorOf(f[2]);
+    if (!actor) {
       for (const effect of effectsOf(f)) {
         if (isDamage(effect)) this.hurt(undefined, f[6], effect.amount, t);
       }
       return;
     }
     const id = parseInt(f[4], 16);
-    const ability = this.ability(source, id);
+    const ability = this.ability(actor, id);
     const isUse = Boolean(f[53]) && f[53] !== '0000';
-    const hit = getOrAdd(this.of(source).hit, id, () => new Set<string>());
+    const hit = getOrAdd(this.of(actor).hit, id, () => new Set<string>());
     if (isUse && Number(f[45]) === 0) {
       hit.clear();
       ability.casts += 1;
@@ -166,14 +186,14 @@ export class TotalsTracker extends MatchTracker {
   private effect(
     f: LogLine,
     t: number,
-    source: string,
+    source: string | undefined,
     ability: AbilityTotals,
     effect: Effect,
   ) {
     const target = f[6];
     const { type, amount, reflected } = effect;
     const add = (key: keyof Sums, n?: number) =>
-      this.count(ability, reflected ? source : target, key, n);
+      this.count(ability, reflected ? f[2] : target, key, n);
     if (isDamage(effect)) {
       if (reflected) {
         this.hurt(this.playerOf(target), f[2], amount, t);
@@ -199,11 +219,17 @@ export class TotalsTracker extends MatchTracker {
       for (const id of this.dots.tick(f[2], amount, t))
         this.hurt(this.playerOf(id), f[2], 0, t);
     } else if (f[4] === 'DoT') this.hurt(source, f[2], amount, t);
-    if (!source || !status) return;
-    const ability = this.ability(source, status, true);
+    const actor = this.actorOf(f[17]);
+    if (!actor || !status) return;
+    const ability = this.ability(actor, status, true);
     ability.casts += 1;
     this.count(ability, f[2], 'targets');
     this.count(ability, f[2], f[4] === 'DoT' ? 'damage' : 'heal', amount);
+  }
+
+  private joined(f: LogLine) {
+    const name = Number(f[9]);
+    if (name && !this.playerOf(f[2])) this.npcs.set(f[2], name);
   }
 
   private died(f: LogLine, t: number) {
@@ -213,6 +239,10 @@ export class TotalsTracker extends MatchTracker {
     // The log has no killer when it was damage over time.
     const killer = this.playerOf(f[4]) ?? [...hurtBy.keys()].at(-1);
     scores.deaths += 1;
+    this.credits.set(f[2], {
+      killer: killer === f[2] ? undefined : killer,
+      npc: this.npcs.get(f[4]),
+    });
     if (killer && killer !== f[2]) this.of(killer).scores.kills += 1;
     const ko = Math.max(t - KO_DELAY_MS, ...hurtBy.values());
     for (const [id, { scores: theirs }] of this.players) {
@@ -237,13 +267,19 @@ export class TotalsTracker extends MatchTracker {
   }
 
   protected line(f: LogLine, t: number) {
-    if (f[0] === '21' || f[0] === '22') {
+    if (f[0] === '03') this.joined(f);
+    else if (f[0] === '21' || f[0] === '22') {
       this.dots.hit(f, t);
       this.action(f, t);
     } else if (f[0] === '24') this.tick(f, t);
     else if (f[0] === '25') this.died(f, t);
     else if (f[0] === '26') this.gained(f, t);
     else if (f[0] === '30') this.dots.lost(f, t);
+  }
+
+  /** Hit before the match ended, but the log has the knockout after it. */
+  late(f: LogLine, t: number) {
+    this.died(f, t);
   }
 
   result() {

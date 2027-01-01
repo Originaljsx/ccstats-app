@@ -73,6 +73,8 @@ export type Kill = {
   victimWorld?: string;
   killer?: string;
   killerWorld?: string;
+  /** BNpcName ID, if something in the arena did it. */
+  killerNpc?: number;
   victimSnapshot?: PlayerState;
   killerSnapshot?: PlayerState;
 };
@@ -244,6 +246,8 @@ export type MatchTimeline = {
   teamMidProgress: Partial<Record<TeamName, ProgressPoint[]>>;
   keyCasts: Record<string, KeyCasts>;
   actions: Record<string, ActionSummary[]>;
+  /** What the arena did, by BNpcName ID. */
+  npcActions?: Record<string, ActionSummary[]>;
   /** Missing for older matches. */
   pickups?: KitPickupInfo[];
   arenaEvents?: ArenaEventInfo[];

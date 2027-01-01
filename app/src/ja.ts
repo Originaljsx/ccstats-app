@@ -422,6 +422,16 @@ const ja: Record<string, string> = {
   Eruption: '噴火',
   'The volcano erupts: bomb cores are falling.':
     '火山が噴火し、ボムが降ってくる。',
+  'A tactical crystal': 'クリスタル',
+  'A bomb core': 'ボムの魂',
+  'A turbulence': '乱気流',
+  'A clockwork yojimbo': 'からくり用心棒',
+  'A clockwork onmyoji': 'からくり陰陽師',
+  'A trick floor': 'どんでん返し',
+  'A sabotender': 'サボテンダー',
+  'A Red Sands antlion': 'アントリオン',
+  'An acutender': 'アキュテンダー',
+  'A geyser': '間欠泉',
   'Bomb Core': 'ボムの魂',
   'A bomb core was picked up.': 'ボムの魂が拾われた。',
   '{0} picked up a bomb core (Hardcore x{1}).':

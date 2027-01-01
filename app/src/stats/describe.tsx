@@ -13,6 +13,7 @@ import { getAction, getStatus } from './gameData';
 import { ActionIcon, Hover, JobIcon, Phrase, StatusIcon } from './imgui';
 import { extraDamage, guardLeft, RECUPERATE_MP, type KeyAction } from './log';
 import { CC, findPlayer, isLocal, num, teamColor } from './match';
+import { npcName } from './npcs';
 import { getSettings } from './settings';
 import PlayerSnapshot from './PlayerSnapshot';
 
@@ -138,12 +139,21 @@ export const Knockout = ({
       snapshot={kill.victimSnapshot}
     />
   );
-  const killer = kill.killer && (
+  const player = kill.killer && (
     <PlayerTag
       match={match}
       name={`${kill.killer} ${kill.killerWorld ?? ''}`.trim()}
       snapshot={kill.killerSnapshot}
     />
+  );
+  const npc = kill.killerNpc && t(npcName(kill.killerNpc));
+  const killer = npc ? (
+    <span className="inline-flex items-center">
+      {npc}
+      {player && <> ({player})</>}
+    </span>
+  ) : (
+    player
   );
   return (
     <span className="inline-flex flex-wrap items-center gap-1">

@@ -52,6 +52,8 @@ export type LogMatch = {
   players: LogPlayer[];
   /** By player ID. */
   stats: Record<string, PlayerStats>;
+  /** By BNpcName ID. What the arena did. */
+  npcs: Record<string, AbilityTotals[]>;
   deaths: Death[];
   keyActions: KeyAction[];
   arenaLog: ArenaLog;
@@ -61,6 +63,9 @@ export type LogMatch = {
 /** "2026-12-12T01:31:53.3800000-05:00" -> epoch ms */
 export const timeOf = (text: string) =>
   Date.parse(text.slice(0, 23) + text.slice(27));
+
+/** The log has a knockout this long after the last hit, also past the end. */
+const LATE_MS = 3000;
 
 type Seen = { name: string; worldId: number; job: number; spawn?: Point };
 
@@ -77,6 +82,8 @@ class Visit {
 
   private start?: number;
 
+  private end?: number;
+
   constructor(
     private entered: number,
     private territory: number,
@@ -85,6 +92,11 @@ class Visit {
   ) {}
 
   add(f: LogLine, t: number): LogMatch | undefined {
+    if (this.end !== undefined) {
+      if (t > this.end + LATE_MS) return this.finish();
+      if (f[0] === '25') this.trackers?.late(f, t);
+      return undefined;
+    }
     if (f[0] === '02') this.localPlayer = f[2];
     if (f[0] === '03') this.joined(f);
     if (f[0] === '33' && f[3] === MATCH_START && !this.trackers) {
@@ -98,7 +110,8 @@ class Visit {
       return undefined;
     }
     this.trackers.add(f, t);
-    return f[0] === '33' && f[3] === MATCH_END ? this.finish(t) : undefined;
+    if (f[0] === '33' && f[3] === MATCH_END) this.end = t;
+    return undefined;
   }
 
   private joined(f: LogLine) {
@@ -136,8 +149,11 @@ class Visit {
     };
   }
 
-  private finish(end: number): LogMatch | undefined {
-    if (!this.trackers || this.start === undefined) return undefined;
+  /** Nothing if it hasn't ended. */
+  finish(): LogMatch | undefined {
+    const { end } = this;
+    if (!this.trackers || this.start === undefined || end === undefined)
+      return undefined;
     const teamOf = this.teams();
     return {
       ...this.place,
@@ -153,7 +169,7 @@ class Visit {
         worldId,
         team: teamOf(id),
       })),
-      ...this.trackers.results(),
+      ...this.trackers.results(end),
     };
   }
 }
@@ -164,12 +180,13 @@ const createTrackers = (start: number) => {
   const healing = new HealTracker(start);
   const uses = new UseTracker(start);
   const totals = new TotalsTracker(start);
-  const deaths = new DeathTracker(start);
+  const deaths = new DeathTracker(start, (player) => totals.creditOf(player));
   const arena = new ArenaTracker(start);
   const replay = new ReplayBuilder(start);
   shields.onAbsorbed = (owner, hp, t) => actions.absorbed(owner, hp, t);
   // Actions run before the shields, so a hit sees the statuses from when it
   // landed.
+  // The totals run before the deaths, which need to know who gets the credit.
   const trackers = [
     actions,
     shields,
@@ -181,7 +198,7 @@ const createTrackers = (start: number) => {
     replay,
   ];
 
-  const results = () => {
+  const results = (end: number) => {
     const by = {
       shields: shields.result(),
       mitigated: actions.mitigated(),
@@ -191,8 +208,13 @@ const createTrackers = (start: number) => {
       totals: totals.result(),
     };
     const stats: Record<string, PlayerStats> = {};
+    const npcs: Record<string, AbilityTotals[]> = {};
     for (const id of new Set(Object.values(by).flatMap(Object.keys))) {
       const { scores, abilities } = by.totals[id] ?? {};
+      if (!isPlayer(id)) {
+        if (abilities?.length) npcs[id] = abilities;
+        continue;
+      }
       stats[id] = {
         shields: by.shields[id],
         mitigated: by.mitigated[id],
@@ -209,7 +231,8 @@ const createTrackers = (start: number) => {
     const built = replay.build();
     return {
       stats,
-      deaths: deaths.result(),
+      npcs,
+      deaths: deaths.result().map((d) => ({ ...d, t: Math.min(d.t, end) })),
       keyActions: actions.keyActions(),
       arenaLog: arena.result(built),
       replay: built,
@@ -217,11 +240,19 @@ const createTrackers = (start: number) => {
   };
   return {
     add: (f: LogLine, t: number) => trackers.forEach((x) => x.add(f, t)),
+    /** A knockout after the end. */
+    late: (f: LogLine, t: number) => {
+      totals.late(f, t);
+      deaths.add(f, t);
+    },
     results,
   };
 };
 
-/** Feed it the log line by line. It gives back each match when it ends. */
+/**
+ * Feed it the log line by line. It gives back each match a few seconds after
+ * it ends.
+ */
 export class MatchReader {
   private visit?: Visit;
 
@@ -239,12 +270,21 @@ export class MatchReader {
     const t = timeOf(f[1]);
     if (Number.isNaN(t)) return undefined;
     if (f[0] === '02') this.localPlayer = f[2];
+    // Left right after the end.
+    const left = zoned ? this.rest() : undefined;
     if (zoned) {
       const territory = parseInt(f[2], 16);
       const place = arenaOf(territory);
       this.visit = place && new Visit(t, territory, place, this.localPlayer);
     }
     const match = this.visit?.add(f, t);
+    if (match) this.visit = undefined;
+    return left ?? match;
+  }
+
+  /** The match that ended, if the log stops there. */
+  rest(): LogMatch | undefined {
+    const match = this.visit?.finish();
     if (match) this.visit = undefined;
     return match;
   }

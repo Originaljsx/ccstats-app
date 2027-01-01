@@ -1,4 +1,5 @@
 import type { LogLine } from './line';
+import type { Credit } from './totals';
 import { isPlayer } from './tracker';
 
 const GUARD = '717E';
@@ -11,8 +12,10 @@ const DEATH_DELAY_MS = 6000;
 export type Death = {
   /** Player ID. */
   player: string;
-  /** Empty if the log doesn't say. */
-  killer: string;
+  /** Who it counts for. */
+  killer?: string | undefined;
+  /** BNpcName ID, if something in the arena did it. */
+  npc?: number | undefined;
   /** Epoch ms of the killing blow, or of the death line. */
   t: number;
   /** Last MP while alive. */
@@ -30,7 +33,10 @@ export class DeathTracker {
 
   private guardAt = new Map<string, number>();
 
-  constructor(private matchStart: number) {}
+  constructor(
+    private matchStart: number,
+    private creditOf: (player: string) => Credit,
+  ) {}
 
   private sample(id: string, [hp, maxHp, mp]: string[], t: number) {
     if (!isPlayer(id) || !hp || !Number(maxHp)) return;
@@ -38,12 +44,12 @@ export class DeathTracker {
     else this.alive.set(id, { t, mp: Number(mp) });
   }
 
-  private died(player: string, killer: string, t: number) {
+  private died(player: string, t: number) {
     const zero = this.zeroAt.get(player);
     const moment = zero !== undefined && t - zero < DEATH_DELAY_MS ? zero : t;
     const last = this.alive.get(player);
     const guard = moment - (this.guardAt.get(player) ?? -Infinity);
-    const death: Death = { player, killer, t: moment };
+    const death: Death = { player, ...this.creditOf(player), t: moment };
     if (last && last.t <= moment && moment - last.t < MP_AGE_MS) {
       death.mp = last.mp;
     }
@@ -68,7 +74,7 @@ export class DeathTracker {
         this.sample(f[2], f.slice(34), t);
         break;
       case '25':
-        if (isPlayer(f[2]) && t >= this.matchStart) this.died(f[2], f[4], t);
+        if (isPlayer(f[2]) && t >= this.matchStart) this.died(f[2], t);
         break;
       default:
     }

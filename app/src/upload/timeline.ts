@@ -132,7 +132,7 @@ export const timelineFor = (
           t: time(k.timestamp),
           v: placeOf(k.victim),
           k: placeOf(k.killer),
-          npc: null,
+          npc: k.killerNpc ?? null,
           mp: mp ?? null,
           guard: guardAgo === undefined ? null : Math.round(guardAgo * 100),
           vs: snapshot(k.victimSnapshot),
