@@ -343,6 +343,16 @@
   color: var(--im-text-disabled);
 }
 
+.im-table.im-filters {
+  border: 0;
+}
+.im-table.im-filters td:last-child {
+  border-right: 0;
+}
+.im-table.im-filters tr:last-child td {
+  border-bottom: 0;
+}
+
 /* Popups and tooltips */
 .im-popup {
   position: fixed;

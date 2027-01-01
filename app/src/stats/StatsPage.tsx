@@ -2,8 +2,13 @@ import type { Match } from '../types';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import { LANGS, lang, setLang, t, type Lang } from '../lang';
-import { DEFAULT_FILTERS, filterMatches, type CCFilters } from './compute';
 import CreditGraph from './CreditGraph';
+import {
+  DEFAULT_FILTERS,
+  filterMatches,
+  remembered,
+  type CCFilters,
+} from './filter';
 import Filters from './Filters';
 import { ImTabBar } from './imgui';
 import { matchTime } from './match';
@@ -23,11 +28,12 @@ const TABS = [
   'Credit',
 ] as const;
 
-const FILTERS_KEY = 'ccstats.filters.v1';
+const FILTERS_KEY = 'ccstats.filters.v2';
 
 const Tracker = ({ matches }: { matches: Match[] }) => {
   const [tab, setTab] = useState<(typeof TABS)[number]>('Matches');
-  const [open, setOpen] = useState<Match>();
+  /** The last one is on top. */
+  const [openIds, setOpenIds] = useState<string[]>([]);
   const [filters, setFilters] = useState<CCFilters>(() => ({
     ...DEFAULT_FILTERS,
     ...parseJson<Partial<CCFilters>>(localStorage.getItem(FILTERS_KEY) ?? '{}'),
@@ -35,26 +41,53 @@ const Tracker = ({ matches }: { matches: Match[] }) => {
   const changeFilters = (changes: Partial<CCFilters>) => {
     const next = { ...filters, ...changes };
     setFilters(next);
-    localStorage.setItem(FILTERS_KEY, JSON.stringify(next));
+    localStorage.setItem(FILTERS_KEY, JSON.stringify(remembered(next)));
   };
 
   const filtered = useMemo(
     () => filterMatches(matches, filters, matches[0]?.localPlayer),
     [matches, filters],
   );
-  const close = useCallback(() => setOpen(undefined), []);
+  const close = useCallback(
+    (id: string) => setOpenIds((ids) => ids.filter((other) => other !== id)),
+    [],
+  );
+  const open = useCallback(
+    ({ id }: Match) =>
+      setOpenIds((ids) =>
+        ids.at(-1) === id ? ids : [...ids.filter((other) => other !== id), id],
+      ),
+    [],
+  );
 
   return (
     <>
       <Filters filters={filters} change={changeFilters} />
       <ImTabBar tabs={TABS} active={tab} onChange={setTab} />
-      {tab === 'Matches' && <Matches matches={filtered} onOpen={setOpen} />}
+      {tab === 'Matches' && (
+        <Matches
+          matches={filtered}
+          onOpen={open}
+          onCloseAll={() => setOpenIds([])}
+        />
+      )}
       {tab === 'Summary' && <Summary matches={filtered} />}
-      {tab === 'Records' && <Records matches={filtered} onOpen={setOpen} />}
+      {tab === 'Records' && <Records matches={filtered} onOpen={open} />}
       {tab === 'Jobs' && <Jobs matches={filtered} allMatches={matches} />}
       {tab === 'Players' && <Players matches={filtered} allMatches={matches} />}
-      {tab === 'Credit' && <CreditGraph matches={filtered} onOpen={setOpen} />}
-      {open && <MatchWindow key={open.id} match={open} onClose={close} />}
+      {tab === 'Credit' && <CreditGraph matches={filtered} onOpen={open} />}
+      {matches
+        .filter(({ id }) => openIds.includes(id))
+        .map((match) => (
+          <MatchWindow
+            key={match.id}
+            match={match}
+            layer={openIds.indexOf(match.id)}
+            isOnTop={openIds.at(-1) === match.id}
+            onFocus={open}
+            onClose={close}
+          />
+        ))}
     </>
   );
 };

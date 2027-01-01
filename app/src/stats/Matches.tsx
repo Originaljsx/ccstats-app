@@ -1,7 +1,12 @@
 import { t } from '../lang';
-import { Clipboard } from 'lucide-react';
+import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
+import { faCopy } from '@fortawesome/free-solid-svg-icons/faCopy';
+import { faTags } from '@fortawesome/free-solid-svg-icons/faTags';
+import { api } from '../api';
+import FaIcon from './FaIcon';
+import { MultiTagsPopup, TagsPopup } from './TagsPopup';
 import type { Match } from '../types';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ImButton, ImPopup, ImTable, type ImColumn } from './imgui';
 import {
   arenaName,
@@ -89,7 +94,7 @@ const COLUMNS: ImColumn<Match>[] = [
 
 const matchesCsv = (matches: Match[]) =>
   [
-    'Start Time,Arena,Job,Queue,Duration,Result,Rank After,\n',
+    'Start Time,Arena,Job,Queue,Duration,Result,RankAfter,Tags,\n',
     ...matches.map((m) => {
       const cells = [
         localDateTime(m.dutyStart),
@@ -104,23 +109,28 @@ const matchesCsv = (matches: Match[]) =>
     }),
   ].join('');
 
+type Position = { x: number; y: number };
+type Menu =
+  | { kind: 'match' | 'tags'; match: Match; at: Position }
+  | { kind: 'allTags'; at: Position };
+
 const Matches = ({
   matches,
   onOpen,
+  onCloseAll,
 }: {
   matches: Match[];
   onOpen: (match: Match) => void;
+  onCloseAll: () => void;
 }) => {
   const [chosenPage, setPage] = useState(0);
-  const [menu, setMenu] = useState<{
-    match: Match;
-    at: { x: number; y: number };
-  }>();
+  const [menu, setMenu] = useState<Menu>();
+  const closeMenu = useCallback(() => setMenu(undefined), []);
   const page = Math.min(chosenPage, Math.floor(matches.length / PAGE));
 
   return (
     <>
-      <div className="flex items-center gap-1 mb-1">
+      <div className="flex items-center gap-2 mb-1">
         <ImButton
           icon
           tip="Copy CSV to clipboard"
@@ -128,14 +138,20 @@ const Matches = ({
             void navigator.clipboard.writeText(matchesCsv(matches))
           }
         >
-          <Clipboard size={13} />
+          <FaIcon icon={faCopy.icon} />
         </ImButton>
-        <span className="im-disabled ml-auto">
-          {t(
-            matches.length === 1 ? '{0} match' : '{0} matches',
-            matches.length,
-          )}
-        </span>
+        <ImButton icon tip="Close all open match windows" onClick={onCloseAll}>
+          <FaIcon icon={faBan.icon} />
+        </ImButton>
+        <ImButton
+          icon
+          tip="Set tags"
+          onClick={({ clientX: x, clientY: y }) =>
+            setMenu({ kind: 'allTags', at: { x, y } })
+          }
+        >
+          <FaIcon icon={faTags.icon} />
+        </ImButton>
       </div>
       <div className="im-child flex-1 !p-0">
         <ImTable
@@ -144,11 +160,14 @@ const Matches = ({
           rows={matches.slice(page * PAGE, (page + 1) * PAGE)}
           rowKey={(m) => m.id}
           sortable={false}
+          header={false}
           rowStyle={(m) => ({
             background: m.isBookmarked ? withAlpha(CC.yellow, 0.3) : undefined,
           })}
           onRowClick={onOpen}
-          onRowContextMenu={(match, at) => setMenu({ match, at })}
+          onRowContextMenu={(match, at) =>
+            setMenu({ kind: 'match', match, at })
+          }
         />
       </div>
       <div className="flex justify-between mt-1" style={{ height: 22 }}>
@@ -165,18 +184,33 @@ const Matches = ({
           </ImButton>
         )}
       </div>
-      {menu && (
-        <ImPopup at={menu.at} onClose={() => setMenu(undefined)}>
+      {menu?.kind === 'match' && (
+        <ImPopup at={menu.at} onClose={closeMenu}>
           <div
             className="im-menu-item"
             onClick={() => {
-              onOpen(menu.match);
-              setMenu(undefined);
+              void api.updateMatches([menu.match.id], (m) => ({
+                isBookmarked: !m.isBookmarked,
+              }));
+              closeMenu();
             }}
           >
-            {t('Open match details')}
+            {t('Favorite')}
+            {menu.match.isBookmarked && <span className="ml-auto">✓</span>}
+          </div>
+          <div
+            className="im-menu-item"
+            onClick={() => setMenu({ ...menu, kind: 'tags' })}
+          >
+            {t('Set tags')}
           </div>
         </ImPopup>
+      )}
+      {menu?.kind === 'tags' && (
+        <TagsPopup match={menu.match} at={menu.at} onClose={closeMenu} />
+      )}
+      {menu?.kind === 'allTags' && (
+        <MultiTagsPopup matches={matches} at={menu.at} onClose={closeMenu} />
       )}
     </>
   );

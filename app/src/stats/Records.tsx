@@ -1,5 +1,6 @@
 import { t } from '../lang';
-import { Search } from 'lucide-react';
+import { faMagnifyingGlass } from '@fortawesome/free-solid-svg-icons/faMagnifyingGlass';
+import FaIcon from './FaIcon';
 import type { Match } from '../types';
 import { useMemo } from 'react';
 import { computeRecords } from './compute';
@@ -46,7 +47,7 @@ const Records = ({
                     tip="View match details"
                     onClick={() => onOpen(match)}
                   >
-                    <Search size={12} />
+                    <FaIcon icon={faMagnifyingGlass.icon} size={12} />
                   </ImButton>
                 )}
               </div>

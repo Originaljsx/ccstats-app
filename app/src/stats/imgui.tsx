@@ -259,13 +259,17 @@ export const ImCombo = <T extends string>({
 export const ImInput = ({
   value,
   onChange,
+  onEnter,
   hint,
   width = 200,
+  autoFocus,
 }: {
   value: string;
   onChange: (value: string) => void;
+  onEnter?: () => void;
   hint?: string;
-  width?: number;
+  width?: number | string;
+  autoFocus?: boolean;
 }) => (
   <input
     className="im-input"
@@ -273,7 +277,9 @@ export const ImInput = ({
     value={value}
     placeholder={hint && t(hint)}
     spellCheck={false}
+    autoFocus={autoFocus}
     onChange={(e) => onChange(e.target.value)}
+    onKeyDown={({ key }) => key === 'Enter' && onEnter?.()}
   />
 );
 
@@ -422,6 +428,7 @@ export const ImTable = <T,>({
   isPinned = () => false,
   defaultSort,
   sortable = true,
+  header = true,
   borders = false,
   hoverRows = false,
   style = { width: '100%' },
@@ -437,6 +444,7 @@ export const ImTable = <T,>({
   isPinned?: (row: T) => boolean;
   defaultSort?: Sort;
   sortable?: boolean;
+  header?: boolean;
   borders?: boolean;
   hoverRows?: boolean;
   style?: CSSProperties;
@@ -471,41 +479,53 @@ export const ImTable = <T,>({
         className={`im-table${sortable ? ' im-sortable' : ''}${borders ? ' im-borders' : ''}`}
         style={style}
       >
-        <thead>
-          <tr
-            onContextMenu={(e) => {
-              e.preventDefault();
-              setMenu({ x: e.clientX, y: e.clientY });
-            }}
-          >
+        {!header && (
+          <colgroup>
             {visible.map((c) => (
-              <th
+              <col
                 key={c.id}
-                style={{
-                  textAlign: c.align ?? 'right',
-                  minWidth: c.width,
-                  width: c.stretch ? undefined : c.width,
-                }}
-                onClick={() => sortBy(c)}
-              >
-                <Hover tip={c.tip} block>
-                  {t(c.header)
-                    .split('\n')
-                    .map((line, i, lines) => (
-                      <div key={line}>
-                        {line}
-                        {i === lines.length - 1 && sort?.id === c.id && (
-                          <span className="im-sort-arrow">
-                            {sort.ascending ? '▲' : '▼'}
-                          </span>
-                        )}
-                      </div>
-                    ))}
-                </Hover>
-              </th>
+                style={{ width: c.stretch ? undefined : (c.width ?? 0) + 8 }}
+              />
             ))}
-          </tr>
-        </thead>
+          </colgroup>
+        )}
+        {header && (
+          <thead>
+            <tr
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setMenu({ x: e.clientX, y: e.clientY });
+              }}
+            >
+              {visible.map((c) => (
+                <th
+                  key={c.id}
+                  style={{
+                    textAlign: c.align ?? 'right',
+                    minWidth: c.width,
+                    width: c.stretch ? undefined : c.width,
+                  }}
+                  onClick={() => sortBy(c)}
+                >
+                  <Hover tip={c.tip} block>
+                    {t(c.header)
+                      .split('\n')
+                      .map((line, i, lines) => (
+                        <div key={line}>
+                          {line}
+                          {i === lines.length - 1 && sort?.id === c.id && (
+                            <span className="im-sort-arrow">
+                              {sort.ascending ? '▲' : '▼'}
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                  </Hover>
+                </th>
+              ))}
+            </tr>
+          </thead>
+        )}
         <tbody>
           {sorted.map((row) => (
             <tr

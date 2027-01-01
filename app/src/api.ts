@@ -65,6 +65,12 @@ const results: GameResults[] = [];
 
 /** One at a time, so that none is lost. */
 let saving: Promise<unknown> = Promise.resolve();
+const save = (change: () => Promise<void>) => {
+  saving = saving
+    .then(change)
+    .catch((error: unknown) => console.warn('Not saved:', error));
+  return saving;
+};
 
 const saveMatch = async (log: LogMatch) => {
   const found = resultsOf(log, results);
@@ -94,17 +100,15 @@ export const api = {
     listeners.add(listener);
     return () => void listeners.delete(listener);
   },
-  saveMatch: (log: LogMatch) => {
-    saving = saving
-      .then(() => saveMatch(log))
-      .catch((error: unknown) => console.warn('Match not saved:', error));
-    return saving;
-  },
-  updateMatch: async (id: string, changes: Partial<Match>) => {
-    const known = await getMatches();
-    await saveMatches(
-      known.map((m) => (m.id === id ? { ...m, ...changes } : m)),
-    );
+  saveMatch: (log: LogMatch) => save(() => saveMatch(log)),
+  updateMatches: (ids: string[], change: (match: Match) => Partial<Match>) => {
+    const wanted = new Set(ids);
+    return save(async () => {
+      const known = await getMatches();
+      await saveMatches(
+        known.map((m) => (wanted.has(m.id) ? { ...m, ...change(m) } : m)),
+      );
+    });
   },
 
   getTimeline: async (id: string) => (await detailsOf(id)).timeline,

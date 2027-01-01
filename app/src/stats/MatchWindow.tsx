@@ -1,7 +1,12 @@
 import { t } from '../lang';
-import { Clipboard } from 'lucide-react';
+import { faCopy } from '@fortawesome/free-solid-svg-icons/faCopy';
+import { faStar } from '@fortawesome/free-solid-svg-icons/faStar';
+import { faTags } from '@fortawesome/free-solid-svg-icons/faTags';
+import FaIcon from './FaIcon';
+import { TagsPopup } from './TagsPopup';
 import type { Match, MatchTimeline } from '../types';
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -16,7 +21,7 @@ import Actions from './Actions';
 import Graphs from './Graphs';
 import { ImButton, ImTabBar } from './imgui';
 import { useLogStats } from './log';
-import { hasScores } from './match';
+import { CC, hasScores } from './match';
 import MatchHeader from './MatchHeader';
 import Scoreboard, { scoreboardCsv } from './Scoreboard';
 import Timeline from './Timeline';
@@ -44,10 +49,14 @@ const APP_TITLE_BAR = 24;
 
 type Props = {
   match: Match;
-  onClose: () => void;
+  /** Windows below this one. */
+  layer: number;
+  isOnTop: boolean;
+  onFocus: (match: Match) => void;
+  onClose: (id: string) => void;
 };
 
-const MatchWindow = ({ match, onClose }: Props) => {
+const MatchWindow = ({ match, layer, isOnTop, onFocus, onClose }: Props) => {
   const { id } = match;
   const timeline = useTimeline(id);
   const log = useLogStats(useMemo(() => [match], [match]));
@@ -58,11 +67,13 @@ const MatchWindow = ({ match, onClose }: Props) => {
   const [view, setView] = useState<View>(DEFAULT_VIEW);
   const change = (changes: Partial<View>) => setView({ ...view, ...changes });
 
+  const [tagsAt, setTagsAt] = useState<{ x: number; y: number }>();
+  const closeTags = useCallback(() => setTagsAt(undefined), []);
   const [collapsed, setCollapsed] = useState(false);
   const [wide, setWide] = useState(false);
   const [position, setPosition] = useState({
-    x: Math.max(20, (window.innerWidth - 780) / 2),
-    y: (window.innerHeight - 900) / 2,
+    x: Math.max(20, (window.innerWidth - 780) / 2) + layer * 24,
+    y: (window.innerHeight - 900) / 2 + layer * 24,
   });
   const ref = useRef<HTMLDivElement>(null);
 
@@ -92,11 +103,11 @@ const MatchWindow = ({ match, onClose }: Props) => {
   });
   useEffect(() => {
     const onKeyDown = ({ key }: KeyboardEvent) => {
-      if (key === 'Escape' && !collapsed) onClose();
+      if (key === 'Escape' && isOnTop && !collapsed) onClose(id);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [collapsed, onClose]);
+  }, [collapsed, id, isOnTop, onClose]);
 
   const startDrag = (e: PointerEvent) => {
     if (e.target instanceof Element && e.target.closest('button')) return;
@@ -152,6 +163,7 @@ const MatchWindow = ({ match, onClose }: Props) => {
   return (
     <div
       ref={ref}
+      onPointerDownCapture={() => onFocus(match)}
       className="im-root im-window fixed overflow-hidden"
       style={{
         ...size,
@@ -159,7 +171,7 @@ const MatchWindow = ({ match, onClose }: Props) => {
         top: position.y,
         maxWidth: '98vw',
         maxHeight: '98vh',
-        zIndex: 50,
+        zIndex: 50 + layer,
         boxShadow: '0 8px 30px rgba(0,0,0,0.6)',
       }}
     >
@@ -179,7 +191,11 @@ const MatchWindow = ({ match, onClose }: Props) => {
         >
           {t('Match Details')}: {id}
         </span>
-        <button type="button" className="im-titlebar-btn" onClick={onClose}>
+        <button
+          type="button"
+          className="im-titlebar-btn"
+          onClick={() => onClose(id)}
+        >
           ✕
         </button>
       </div>
@@ -197,8 +213,31 @@ const MatchWindow = ({ match, onClose }: Props) => {
               )
             }
           >
-            <Clipboard size={13} />
+            <FaIcon icon={faCopy.icon} />
           </ImButton>
+          <ImButton
+            icon
+            tip="Favorite match"
+            style={{ color: match.isBookmarked ? CC.yellow : undefined }}
+            onClick={() =>
+              void api.updateMatches([id], ({ isBookmarked }) => ({
+                isBookmarked: !isBookmarked,
+              }))
+            }
+          >
+            <FaIcon icon={faStar.icon} />
+          </ImButton>
+          <ImButton
+            icon
+            tip="Set tags"
+            style={{ color: match.tags ? CC.yellow : undefined }}
+            onClick={({ clientX: x, clientY: y }) => setTagsAt({ x, y })}
+          >
+            <FaIcon icon={faTags.icon} />
+          </ImButton>
+          {tagsAt && (
+            <TagsPopup match={match} at={tagsAt} onClose={closeTags} />
+          )}
         </MatchHeader>
         {hasScores(match) ? (
           <>

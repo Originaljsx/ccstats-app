@@ -9,8 +9,8 @@
     "typecheck": "tsc"
   },
   "dependencies": {
+    "@fortawesome/free-solid-svg-icons": "^7.3.1",
     "@tauri-apps/api": "^2.0.0",
-    "lucide-react": "^0.428.0",
     "pvp-log": "*",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

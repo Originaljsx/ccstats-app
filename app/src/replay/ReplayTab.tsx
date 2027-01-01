@@ -1,6 +1,9 @@
 /** "Replay" tab of the match details. */
 import { t as tr } from '../lang';
-import { Pause, Play, SkipBack } from 'lucide-react';
+import { faBackwardStep } from '@fortawesome/free-solid-svg-icons/faBackwardStep';
+import { faPause } from '@fortawesome/free-solid-svg-icons/faPause';
+import { faPlay } from '@fortawesome/free-solid-svg-icons/faPlay';
+import FaIcon from '../stats/FaIcon';
 import type { Replay, Match, MatchTimeline } from '../types';
 import {
   useCallback,
@@ -368,10 +371,10 @@ const Player = ({
           onChange={(next) => change({ mode: next })}
         />
         <ImButton icon tip="Back to the start" onClick={() => seek(first)}>
-          <SkipBack size={12} />
+          <FaIcon icon={faBackwardStep.icon} />
         </ImButton>
         <ImButton icon tip="Play / pause (Space)" onClick={togglePlay}>
-          {isPlaying ? <Pause size={12} /> : <Play size={12} />}
+          <FaIcon icon={(isPlaying ? faPause : faPlay).icon} />
         </ImButton>
         <ImCombo
           value={speed}

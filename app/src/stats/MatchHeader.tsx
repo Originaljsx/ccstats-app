@@ -78,7 +78,7 @@ const MatchHeader = ({
     <>
       <div className="grid grid-cols-3 gap-y-1">
         <span>{arenaName(match.arena)}</span>
-        <span className="inline-flex justify-center gap-1">{children}</span>
+        <span className="inline-flex justify-center gap-2">{children}</span>
         <span className="text-right">{localDateTimeLong(match.dutyStart)}</span>
         <span>{t(matchType)}</span>
         <span className="text-center" style={{ color: resultColor(match) }}>
