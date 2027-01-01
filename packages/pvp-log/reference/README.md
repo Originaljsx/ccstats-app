@@ -22,7 +22,19 @@ The same data is in `pvp.json`, with the English tooltips. IDs are decimal here 
 | the Bayside Battleground | ベイサイド・バトルグラウンド | 1293 | 1294 | 1046 | 1047, 1048, 1049, 1050, 1051, 1052, 1053, 1054, 1055, 1056 |
 | Archeia Harmonias | ハルモニア戦争図書館 | 1357 | 1358 | 1102 | 1103, 1104, 1105, 1106, 1107, 1108, 1109, 1110, 1111, 1112 |
 
-Casual and ranked use the same territory. Only the duty (ContentFinderCondition) tells them apart, and we didn't find it in the log.
+Casual and ranked use the same territory. Line 33 tells them apart: the last four digits of its instance ID (`8003XXXX`) are the InstanceContent ID.
+
+| Map | Casual | Ranked | Custom |
+| --- | --- | --- | --- |
+| the Palaistra | 9C5B | 9C5E | 9C61 |
+| the Volcanic Heart | 9C5C | 9C5F | 9C62 |
+| Cloud Nine | 9C5D | 9C60 | 9C63 |
+| the Clockwork Castletown | 9C64 | 9C65 | 9C66 |
+| the Red Sands | 9C67 | 9C68 | 9C69 |
+| the Bayside Battleground | 9C6A | 9C6B | 9C6C |
+| Archeia Harmonias | 9C6D | 9C6E | 9C6F |
+
+The first two ranked duties of each map have the casual ID, so those matches look like casual ones.
 
 ## Players and teams
 
@@ -40,7 +52,7 @@ Casual and ranked use the same territory. Only the duty (ContentFinderCondition)
 - All healing over time on a player arrives as one line 24 with status 0. With several such statuses it has to be split between them.
 - The damage in the log doesn't add up to exactly what the results screen shows. In the 9 matches it was typically about 7% off.
 
-Not in the log: the results screen, ranks, and casual or ranked.
+Not in the log: the results screen and ranks.
 
 ## Less damage
 

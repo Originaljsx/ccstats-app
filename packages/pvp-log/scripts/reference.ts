@@ -120,6 +120,13 @@ const dutyIds = (arena: string, type: string) =>
     .map(([id]) => id)
     .join(', ');
 
+const contentId = (arena: string, type: string) => {
+  const duty = Object.values(DUTIES).findLast(
+    (d) => d?.map === arena && d.type === type,
+  );
+  return duty?.content.toString(16).toUpperCase() ?? '';
+};
+
 const text = `# Crystalline Conflict in ACT's logs
 
 What the network log of the FFXIV ACT plugin says about a Crystalline Conflict (CC) match, and the IDs needed to read it. Everything here is for game version 2026.11.25.
@@ -153,7 +160,19 @@ ${table(
   ]),
 )}
 
-Casual and ranked use the same territory. Only the duty (ContentFinderCondition) tells them apart, and we didn't find it in the log.
+Casual and ranked use the same territory. Line 33 tells them apart: the last four digits of its instance ID (\`8003XXXX\`) are the InstanceContent ID.
+
+${table(
+  ['Map', 'Casual', 'Ranked', 'Custom'],
+  Object.entries(ARENAS).map(([arena, { en }]) => [
+    en,
+    contentId(arena, 'Casual'),
+    contentId(arena, 'Ranked'),
+    contentId(arena, 'Custom'),
+  ]),
+)}
+
+The first two ranked duties of each map have the casual ID, so those matches look like casual ones.
 
 ## Players and teams
 
@@ -171,7 +190,7 @@ Casual and ranked use the same territory. Only the duty (ContentFinderCondition)
 - All healing over time on a player arrives as one line 24 with status 0. With several such statuses it has to be split between them.
 - The damage in the log doesn't add up to exactly what the results screen shows. In the 9 matches it was typically about 7% off.
 
-Not in the log: the results screen, ranks, and casual or ranked.
+Not in the log: the results screen and ranks.
 
 ## Less damage
 

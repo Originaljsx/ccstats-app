@@ -4,7 +4,7 @@
  */
 import { ActionTracker, type KeyAction, type MitigationStat } from './actions';
 import { ArenaTracker, type ArenaLog } from './arena';
-import { arenaOf, type Arena } from './data';
+import { arenaOf, matchTypeOf, type Arena, type MatchType } from './data';
 import { DeathTracker, type Death } from './deaths';
 import { HealTracker, type HealingStat } from './healing';
 import { splitLine, type LogLine } from './line';
@@ -42,6 +42,8 @@ export type PlayerStats = {
 export type LogMatch = {
   arena: Arena;
   custom: boolean;
+  /** Missing if the game has a new one. */
+  type?: MatchType;
   territory: number;
   /** Epoch ms, on the server's clock. */
   entered: number;
@@ -87,6 +89,8 @@ class Visit {
 
   private trackers?: ReturnType<typeof createTrackers>;
 
+  private type?: MatchType;
+
   private start?: number;
 
   private end?: number;
@@ -108,6 +112,8 @@ class Visit {
     if (f[0] === '03') this.joined(f);
     if (f[0] === '33' && f[3] === MATCH_START && !this.trackers) {
       this.start = t;
+      // 8003, then the InstanceContent ID.
+      this.type = matchTypeOf(parseInt(f[2].slice(4), 16));
       this.trackers = createTrackers(t);
       for (const [line, at] of this.waiting) this.trackers.add(line, at);
       this.waiting = [];
@@ -164,6 +170,7 @@ class Visit {
     const teamOf = this.teams();
     return {
       ...this.place,
+      type: this.type,
       territory: this.territory,
       entered: this.entered,
       start: this.start,

@@ -1,5 +1,5 @@
-//! Ranked and casual share a map, so the log can't tell them apart. The packet
-//! for entering a zone should have the duty next to the map. Its opcode changes
+//! The log doesn't have the exact duty. The packet for entering a zone should
+//! have it next to the map. Its opcode changes
 //! with every patch, so any small packet with a matching pair counts.
 
 use crate::bytes::u16_at;

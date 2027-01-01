@@ -34,6 +34,7 @@ test('reads a match with its players and teams', () => {
   expect(match).toMatchObject({
     arena: 'ClockworkCastleTown',
     custom: false,
+    type: 'Ranked',
     territory: 1116,
     localPlayer: C,
   });
@@ -66,4 +67,13 @@ test('counts a knockout the log only has after the end', () => {
   const [match] = read([...MATCH, ko(331), ko(340)]);
   expect(match!.deaths).toEqual([{ player: C, killer: A, t: match!.end }]);
   expect(match!.stats[A]?.scores?.kills).toBe(1);
+});
+
+test('tells casual and custom matches apart', () => {
+  const typeOf = (content: string) =>
+    read(MATCH.map((line) => line.replace('80039C65', `8003${content}`)))[0]
+      ?.type;
+  expect(typeOf('9C64')).toBe('Casual');
+  expect(typeOf('9C66')).toBe('Custom');
+  expect(typeOf('FFFF')).toBeUndefined();
 });

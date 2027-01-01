@@ -148,7 +148,7 @@ const fromLog = ({
 };
 
 /** Going up reads the logs again, for matches with estimated scores. */
-export const READER_VERSION = 2;
+export const READER_VERSION = 3;
 
 export const buildMatch = (log: LogMatch, results?: GameResults): Match => {
   const local = log.players.find((p) => p.id === log.localPlayer);
@@ -160,7 +160,7 @@ export const buildMatch = (log: LogMatch, results?: GameResults): Match => {
     arena: log.arena,
     territoryId: log.territory,
     readBy: READER_VERSION,
-    matchType: log.custom ? 'Custom' : 'Unknown',
+    matchType: log.type ?? (log.custom ? 'Custom' : 'Unknown'),
     isOvertime: log.end - log.start > 300_500,
     ...(local && {
       localPlayer: `${local.name} ${WORLDS[local.worldId] ?? ''}`,

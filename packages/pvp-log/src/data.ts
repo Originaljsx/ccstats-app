@@ -32,8 +32,26 @@ export const STATUSES: ById<Status> = statuses;
 export const JOBS: ById<{ abbr: string; en: string; ja: string }> = jobs;
 export const WORLDS: ById<string> = worlds;
 /** By ContentFinderCondition ID. */
-export const DUTIES: ById<{ map: string; type: string }> = duties;
+export const DUTIES: ById<{
+  map: string;
+  type: string;
+  /** InstanceContent ID. */
+  content: number;
+}> = duties;
 export const ARENAS = arenas;
+
+const TYPES: readonly MatchType[] = ['Casual', 'Custom', 'Ranked'];
+
+/**
+ * The type of a match by its InstanceContent ID. The two lowest ranked duties
+ * of each arena have the same one as casual, and count as casual here.
+ */
+export const matchTypeOf = (content: number) =>
+  TYPES.find((type) =>
+    Object.values(DUTIES).some(
+      (duty) => duty?.content === content && duty.type === type,
+    ),
+  );
 
 const ARENA_NAMES: readonly Arena[] = [
   'Palaistra',
