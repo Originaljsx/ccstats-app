@@ -2,7 +2,7 @@ import { t as tr } from '../lang';
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import * as THREE from 'three';
 import { Tooltip } from '../stats/imgui';
-import { getJob } from '../stats/match';
+import { getJob, shortName } from '../stats/match';
 import { getSettings } from '../stats/settings';
 import { trackPointer } from '../utils';
 import {
@@ -22,14 +22,7 @@ import { newEffectPainter } from './effectPainter';
 import { ELIXIR_ICON } from './icons';
 import type { Actor } from './model';
 import { clipArena, getModel, pictureOf, scaleOf } from './models';
-import {
-  isOn,
-  itemsAt,
-  shortName,
-  type Item,
-  type ItemOf,
-  type Thing,
-} from './scene';
+import { isOn, itemsAt, type Item, type ItemOf, type Thing } from './scene';
 import { middleOf, startView } from './terrain';
 import { stateAt, type ActorState } from './track';
 

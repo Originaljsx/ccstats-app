@@ -248,3 +248,9 @@ export const winDiffColor = (diff: number) => {
   const { win, loss } = getSettings().colors;
   return diff > 0 ? win : loss;
 };
+
+/** "Firstname L." */
+export const shortName = (name: string) => {
+  const [first = '', last] = name.split(' ');
+  return last ? `${first} ${last[0]}.` : first;
+};

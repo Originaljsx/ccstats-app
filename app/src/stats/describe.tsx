@@ -1,4 +1,5 @@
 /** Events of a match as text. The words are the same as in the plugin. */
+import { createContext, useContext } from 'react';
 import { t } from '../lang';
 import {
   KeyActionKind,
@@ -12,7 +13,7 @@ import {
 import { getAction, getStatus } from './gameData';
 import { ActionIcon, Hover, JobIcon, Phrase, StatusIcon } from './imgui';
 import { extraDamage, guardLeft, RECUPERATE_MP, type KeyAction } from './log';
-import { CC, findPlayer, isLocal, num, teamColor } from './match';
+import { CC, findPlayer, isLocal, num, shortName, teamColor } from './match';
 import { npcName } from './npcs';
 import { getSettings } from './settings';
 import PlayerSnapshot from './PlayerSnapshot';
@@ -22,6 +23,9 @@ export const GUARD = 29054;
 export const actionName = (id: number) => getAction(id)?.name ?? `#${id}`;
 
 type Snapshots = Partial<Record<string, PlayerState>>;
+
+/** First name and last initial, for the replay's narrow list. */
+export const ShortNames = createContext(false);
 
 export const PlayerTag = ({
   match,
@@ -37,7 +41,9 @@ export const PlayerTag = ({
   /** Gives the local player their own color. */
   highlight?: boolean;
 }) => {
+  const isShort = useContext(ShortNames);
   const player = findPlayer(match, name);
+  const shown = player?.name ?? name;
   const color =
     highlight && player && isLocal(match, player)
       ? getSettings().colors.localPlayer
@@ -47,8 +53,8 @@ export const PlayerTag = ({
       tip={snapshot && <PlayerSnapshot snapshot={snapshot} />}
       className="inline-flex items-center gap-1 align-middle"
     >
-      {player && <JobIcon job={player.job} size={24} />}
-      <span style={{ color }}>{player?.name ?? name}</span>
+      {player && <JobIcon job={player.job} size={isShort ? 20 : 24} />}
+      <span style={{ color }}>{isShort ? shortName(shown) : shown}</span>
     </Hover>
   );
 };

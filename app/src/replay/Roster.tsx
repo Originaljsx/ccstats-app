@@ -2,7 +2,7 @@ import { t as tr } from '../lang';
 import type { ReactNode } from 'react';
 import { iconUrl } from '../stats/gameData';
 import { Hover, JobIcon } from '../stats/imgui';
-import { CC, withAlpha } from '../stats/match';
+import { CC, shortName, withAlpha } from '../stats/match';
 import { getSettings } from '../stats/settings';
 import { RED, SHIELD, gaugeOf, limitGaugeColor, mpColor } from './draw';
 import {
@@ -200,9 +200,10 @@ const Player = ({
         <div className="flex h-[21px] gap-[3px] leading-[18px]">
           <span
             className="flex-1 overflow-hidden whitespace-nowrap"
+            title={actor.name}
             style={{ color: actor.isLocal ? localPlayer : otherColor }}
           >
-            {actor.name}
+            {shortName(actor.name)}
           </span>
           {icons.length > 0 && (
             <span className="flex gap-px">
@@ -253,7 +254,7 @@ const Roster = ({
   selected: Actor | undefined;
   onSelect: (actor: Actor | undefined) => void;
 }) => (
-  <div className="w-[210px] shrink-0 overflow-y-auto">
+  <div className="min-h-0 overflow-y-auto">
     {model.players.map((actor) => (
       <Player
         key={actor.index}

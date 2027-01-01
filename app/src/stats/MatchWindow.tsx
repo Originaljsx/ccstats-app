@@ -41,7 +41,7 @@ const useTimeline = (id: string) => {
 const SIZES: Record<Exclude<Tab, 'Scoreboard'>, Size> = {
   Timeline: { width: 700, height: 680 },
   Graphs: { width: 975, height: 900 },
-  Replay: { width: 900, height: 800 },
+  Replay: { width: 900, height: 900 },
   Actions: { width: 975, height: 900 },
 };
 const withHeight = (sizes: typeof SIZES, extra: number) => {
@@ -110,6 +110,9 @@ const MatchWindow = ({ match, layer, isOnTop, onFocus, onClose }: Props) => {
         <ReplayTab
           match={match}
           timeline={timeline}
+          log={stats}
+          view={view}
+          changeView={change}
           openAt={replayAt}
           paused={collapsed}
         />

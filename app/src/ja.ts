@@ -370,6 +370,8 @@ const ja: Record<string, string> = {
   'Search for players and actions...': 'プレイヤーやアクションを検索...',
   'Comma separate multiple phrases.': '複数の語句はコンマで区切ります。',
   'Show this moment in the replay': 'この場面をリプレイで見る',
+  'No events match these filters.': '条件に合うイベントがありません。',
+  'Back to {0}': '{0}に戻る',
   'Action timing': 'アクションの時点',
   'Affects the ordering of action events and which character snapshots are shown on hover.':
     'アクションの並び順と、カーソルを合わせたときに表示する状態が変わります。',

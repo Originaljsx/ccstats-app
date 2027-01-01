@@ -1,6 +1,6 @@
 /** "Replay" tab of the match details. */
 import { t as tr } from '../lang';
-import type { Replay, Match, MatchTimeline } from '../types';
+import type { Match, MatchStats, MatchTimeline, Replay } from '../types';
 import {
   useCallback,
   useEffect,
@@ -20,8 +20,10 @@ import {
 } from '../stats/imgui';
 import { CC, matchDuration, startOfMatch } from '../stats/match';
 import { changeSettings, useSettings } from '../stats/settings';
+import type { View as MatchView } from '../stats/view';
 import { trackPointer } from '../utils';
 import CrystalGauge from './CrystalGauge';
+import MiniTimeline from './MiniTimeline';
 import { planFromTerrain, useFloorPlan } from './floorPlan';
 import {
   buildModel,
@@ -286,6 +288,10 @@ const Scrubber = ({
 type Props = {
   match: Match;
   timeline: MatchTimeline | undefined;
+  log: MatchStats | null | undefined;
+  /** What's chosen in the other tabs. */
+  view: MatchView;
+  changeView: (changes: Partial<MatchView>) => void;
   /** Where to start, instead of where it was left. */
   openAt?: number | undefined;
   paused: boolean;
@@ -295,6 +301,9 @@ const Player = ({
   replay,
   match,
   timeline,
+  log,
+  view: matchView,
+  changeView,
   openAt,
   paused,
 }: Props & { replay: Replay }) => {
@@ -326,12 +335,20 @@ const Player = ({
 
   const first = Math.max(0, model.start - LEAD_MS);
   const last = Math.min(replay.length, model.end + LEAD_MS);
-  const { time, shownTime, isPlaying, seek, togglePlay, pause } = usePlayback(
-    match.id,
-    first,
-    last,
-    parseFloat(speed),
+  const [isAway, setAway] = useState(false);
+  const playback = usePlayback(match.id, first, last, parseFloat(speed));
+  const { time, shownTime, isPlaying, pause } = playback;
+  const seek = useCallback(
+    (t: number) => {
+      playback.seek(t);
+      setAway(false);
+    },
+    [playback.seek],
   );
+  const togglePlay = () => {
+    if (!isPlaying) setAway(false);
+    playback.togglePlay();
+  };
   useEffect(() => {
     if (openAt !== undefined) seek(openAt + model.offset);
   }, [openAt, model, seek]);
@@ -457,13 +474,29 @@ const Player = ({
             </div>
           )}
         </div>
-        <Roster
-          model={model}
-          t={shownTime}
-          options={options}
-          selected={selected}
-          onSelect={onSelect}
-        />
+        <div className="flex w-[210px] shrink-0 flex-col">
+          <Roster
+            model={model}
+            t={shownTime}
+            options={options}
+            selected={selected}
+            onSelect={onSelect}
+          />
+          {timeline && (
+            <MiniTimeline
+              model={model}
+              t={shownTime}
+              match={match}
+              timeline={timeline}
+              log={log}
+              view={matchView}
+              change={changeView}
+              onSeek={seek}
+              isAway={isAway}
+              setAway={setAway}
+            />
+          )}
+        </div>
       </div>
     </div>
   );

@@ -13,7 +13,8 @@
       {
         "title": "ccstats",
         "width": 1100,
-        "height": 850,
+        "height": 960,
+        "preventOverflow": true,
         "minWidth": 700,
         "minHeight": 500,
         "backgroundColor": "#111111"
