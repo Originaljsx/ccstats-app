@@ -4,6 +4,9 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+use ureq::config::ConfigBuilder;
+use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
+use ureq::typestate::AgentScope;
 
 pub const SITE: &str = "https://ccstats.vercel.app";
 const TIMEOUT: Duration = Duration::from_secs(120);
@@ -62,12 +65,18 @@ pub fn model(folder: &Path, name: &str) -> Result<Vec<u8>, String> {
     }
 }
 
+/// HTTPS as Windows does it, which keeps the app small.
+pub fn web_config() -> ConfigBuilder<AgentScope> {
+    let tls = TlsConfig::builder()
+        .provider(TlsProvider::NativeTls)
+        .root_certs(RootCerts::PlatformVerifier)
+        .build();
+    ureq::Agent::config_builder().tls_config(tls)
+}
+
 /// None if it still has the same tag.
 fn download(url: &str, tag: Option<&str>) -> Result<Option<(Vec<u8>, String)>, String> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(TIMEOUT))
-        .build()
-        .into();
+    let agent: ureq::Agent = web_config().timeout_global(Some(TIMEOUT)).build().into();
     let mut request = agent.get(url);
     if let Some(tag) = tag {
         request = request.header("If-None-Match", tag);

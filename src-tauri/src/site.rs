@@ -1,6 +1,6 @@
 //! The website's API, for uploads.
 
-use crate::files::SITE;
+use crate::files::{web_config, SITE};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 use ureq::http::Request;
@@ -24,7 +24,7 @@ pub struct Answer {
 }
 
 fn send(call: Call) -> Result<Answer, ureq::Error> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
+    let agent: ureq::Agent = web_config()
         .timeout_global(Some(TIMEOUT))
         .http_status_as_error(false)
         // The token is only for the website.
