@@ -11,7 +11,7 @@ import {
 } from './filter';
 import Filters from './Filters';
 import { ImTabBar } from './imgui';
-import { matchTime } from './match';
+import { hasWinner, matchTime } from './match';
 import Matches from './Matches';
 import MatchWindow from './MatchWindow';
 import Records from './Records';
@@ -141,7 +141,9 @@ const LanguageSwitch = () => (
 
 /** Same layout as the plugin's window. */
 const StatsPage = () => {
-  const matches = useMatches();
+  const all = useMatches();
+  const matches = useMemo(() => all?.filter(hasWinner), [all]);
+  const left = (all?.length ?? 0) - (matches?.length ?? 0);
   return (
     <div className="im-root im-window flex flex-col w-full h-full min-h-0">
       <div className="im-titlebar">
@@ -151,6 +153,14 @@ const StatsPage = () => {
         <LanguageSwitch />
       </div>
       <div className="im-window-body">
+        {left > 0 && (
+          <div className="im-disabled">
+            {t(
+              "Matches left out because the log doesn't say who won: {0}",
+              left,
+            )}
+          </div>
+        )}
         {matches ? (
           <Tracker matches={matches} />
         ) : (

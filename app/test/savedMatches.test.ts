@@ -1,3 +1,4 @@
+import { REPLAY_VERSION } from 'pvp-log';
 import { expect, test, vi } from 'vitest';
 import { api } from '../src/api';
 import { pack, READER_VERSION, type Details } from '../src/data/build';
@@ -33,7 +34,7 @@ const match = (id: string, rest: Partial<Match>): Match => ({
 const details = (length: number, kits: number) =>
   pack({
     timeline: { pickups: Array(kits).fill({ t: 1 }) },
-    replay: { length },
+    replay: { length, v: REPLAY_VERSION, actors: [] },
   } as unknown as Details);
 
 test('reading a match again keeps its results and kits', async () => {

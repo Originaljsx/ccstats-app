@@ -92,8 +92,9 @@ describe('uploads', () => {
 
   it('only sends the details that were agreed to', async () => {
     const { players, stats, deaths, keyActions, replay } = log!;
+    const crystalPosition = [{ t: log!.start, p: 0 }];
     const details = {
-      timeline: buildTimeline(log!),
+      timeline: { ...buildTimeline(log!)!, crystalPosition },
       log: { players, stats, deaths, keyActions },
       replay,
     };
@@ -109,5 +110,13 @@ describe('uploads', () => {
     });
     const json = gunzipSync(Buffer.from(sent.timeline ?? '', 'base64'));
     expect(JSON.parse(json.toString())).toBeTypeOf('object');
+
+    const timeline = { ...details.timeline, crystalPosition: [] };
+    const noCrystal = await matchFor(
+      match,
+      { ...details, timeline },
+      { details: true, timeline: true },
+    );
+    expect(noCrystal).toMatchObject({ replay: null, timeline: null });
   });
 });

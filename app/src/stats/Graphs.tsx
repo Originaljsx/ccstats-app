@@ -9,6 +9,7 @@ import { useFlag } from './settings';
 import {
   CC,
   findPlayer,
+  hasCrystal,
   startOfMatch,
   teamColor,
   TEAMS,
@@ -91,7 +92,7 @@ const Graphs = ({
       width: 1,
       opacity: 1,
       points: [
-        { x: 0, y: 0 },
+        ...(hasCrystal(timeline) ? [{ x: 0, y: 0 }] : []),
         ...pointsOf(signOf('Astra'), timeline.crystalPosition),
       ],
     },

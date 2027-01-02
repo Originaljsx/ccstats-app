@@ -18,7 +18,13 @@ import {
   Lines,
   Tooltip,
 } from '../stats/imgui';
-import { CC, matchDuration, startOfMatch } from '../stats/match';
+import {
+  CC,
+  hasCrystal,
+  matchDuration,
+  NO_CRYSTAL,
+  startOfMatch,
+} from '../stats/match';
 import { changeSettings, useSettings } from '../stats/settings';
 import type { View as MatchView } from '../stats/view';
 import { trackPointer } from '../utils';
@@ -465,6 +471,14 @@ const Player = ({
             time={shownTime}
             showTimer={options.arena}
           />
+          {!hasCrystal(timeline) && (
+            <div
+              className="pointer-events-none absolute bottom-1.5 right-2"
+              style={{ color: CC.grey }}
+            >
+              {tr(NO_CRYSTAL)}
+            </div>
+          )}
           {arena.isLoading && (
             <div
               className="pointer-events-none absolute bottom-1.5 left-2"

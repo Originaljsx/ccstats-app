@@ -2,15 +2,17 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import type { LogMatch } from 'pvp-log';
 import {
-  buildMatch,
   pack,
-  packDetails,
   READER_VERSION,
+  readMatch,
+  withoutGuesses,
+  withoutOldCrystal,
   type Details,
+  type Seen,
 } from './data/build';
 import {
-  resultsOf,
-  withKits,
+  withCrystalOf,
+  type GameCrystal,
   type GameKit,
   type GameResults,
 } from './data/results';
@@ -53,7 +55,8 @@ const detailsFile = (id: string) => `details/${id}.json.gz`;
 
 const readMatches = async (): Promise<Match[]> => {
   const bytes = await read(MATCHES);
-  return bytes ? parseJson(new TextDecoder().decode(bytes)) : [];
+  const all: Match[] = bytes ? parseJson(new TextDecoder().decode(bytes)) : [];
+  return all.map(withoutGuesses);
 };
 
 let matches: Promise<Match[]> | undefined;
@@ -74,7 +77,7 @@ const unpack = async (bytes: ArrayBuffer): Promise<Details> => {
 
 const readDetails = async (id: string): Promise<Details> => {
   const bytes = await read(detailsFile(id));
-  return bytes ? unpack(bytes) : {};
+  return bytes ? withoutOldCrystal(await unpack(bytes)) : {};
 };
 
 /** The open match is asked for by several tabs. */
@@ -97,8 +100,39 @@ export type LogFolder = {
   newest: string | null;
 };
 
-const results: GameResults[] = [];
-const kits: GameKit[] = [];
+const SEEN = 'seen.json';
+/** How many are kept. The app can close before the log has the match. */
+const KEPT = { results: 100, kits: 300, crystals: 10 };
+
+const readSeen = async (): Promise<Seen> => {
+  const empty = { results: [], kits: [], crystals: [] };
+  const bytes = await read(SEEN);
+  if (!bytes) return empty;
+  try {
+    return { ...empty, ...parseJson<Seen>(new TextDecoder().decode(bytes)) };
+  } catch {
+    return empty;
+  }
+};
+
+let allSeen: Promise<Seen> | undefined;
+const getSeen = () => {
+  allSeen ??= readSeen();
+  return allSeen;
+};
+
+const keep = async (found: GameResults | GameKit | GameCrystal) => {
+  const seen = await getSeen();
+  if ('kit' in found) {
+    seen.kits = [...seen.kits, found].slice(-KEPT.kits);
+    return;
+  }
+  if ('crystal' in found)
+    seen.crystals = [...seen.crystals, found].slice(-KEPT.crystals);
+  else seen.results = [...seen.results, found].slice(-KEPT.results);
+  const bytes = new TextEncoder().encode(JSON.stringify(seen));
+  await write(SEEN, bytes);
+};
 
 /** One at a time, so that none is lost. */
 let saving: Promise<unknown> = Promise.resolve();
@@ -120,15 +154,18 @@ const knownAs = (known: Match[], match: Match) =>
       Math.abs((m.matchStart ?? 0) - (match.matchStart ?? 0)) < SAME_MATCH_MS,
   );
 
-/** The kits the game told about aren't in every log. */
-const withOldKits = async (id: string, details: ArrayBuffer) => {
-  const { pickups } = (await readDetails(id)).timeline ?? {};
-  if (!pickups?.length) return details;
+/** The kits and the crystal the game told about aren't in every log. */
+const withOldSeen = async (id: string, details: ArrayBuffer) => {
+  const before = await readDetails(id);
+  const { pickups = [] } = before.timeline ?? {};
+  const hasCrystal = before.replay?.hasGameCrystal;
+  if (!pickups.length && !hasCrystal) return details;
   const next = await unpack(details);
   const { timeline } = next;
-  if (!timeline || (timeline.pickups?.length ?? 0) >= pickups.length)
-    return details;
-  return pack({ ...next, timeline: { ...timeline, pickups } });
+  if (!timeline) return details;
+  const hasMore = pickups.length > (timeline.pickups?.length ?? 0);
+  const all = hasMore ? { ...next, timeline: { ...timeline, pickups } } : next;
+  return pack(hasCrystal ? withCrystalOf(all, before) : all);
 };
 
 /** What's saved for a match that was read, if it's any better than before. */
@@ -148,7 +185,7 @@ const addMatches = async (found: ReadMatch[]) => {
     const better = betterOf(before, match);
     if (!better) continue;
     const { id = match.id, isBookmarked, tags } = before ?? {};
-    const packed = before ? await withOldKits(id, details) : details;
+    const packed = before ? await withOldSeen(id, details) : details;
     files.push(write(detailsFile(id), new Uint8Array(packed)));
     if (latest?.id === id) latest = undefined;
     known = known.filter((m) => m !== before);
@@ -166,12 +203,9 @@ export const api = {
     listeners.add(listener);
     return () => void listeners.delete(listener);
   },
-  saveMatch: (seen: LogMatch) =>
-    save(async () => {
-      const log = withKits(seen, kits);
-      const match = buildMatch(log, resultsOf(log, results));
-      await addMatches([{ match, details: await packDetails(log) }]);
-    }),
+  saveMatch: (log: LogMatch) =>
+    save(async () => addMatches([await readMatch(log, await getSeen())])),
+  getSeen,
   addMatches: (found: ReadMatch[]) => save(() => addMatches(found)),
   /** When the arenas were entered that don't need to be read again. */
   getEntered: async () =>
@@ -240,13 +274,9 @@ export const api = {
   /** Keeps what the game says, and calls back for the results screen. */
   watchResults: (onResults: () => void) =>
     invoke('watch_results', {
-      onResults: new Channel<GameResults | GameKit>((seen) => {
-        if ('kit' in seen) {
-          kits.push(seen);
-          return;
-        }
-        results.push(seen);
-        onResults();
+      onResults: new Channel<GameResults | GameKit | GameCrystal>((seen) => {
+        void save(() => keep(seen));
+        if ('result' in seen) onResults();
       }),
     }),
 };

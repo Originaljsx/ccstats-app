@@ -1,5 +1,7 @@
-//! Waits for the results screen and medicine kits in what ACT passes on.
+//! Waits for the results screen, medicine kits and the crystal in what ACT
+//! passes on.
 
+use game_data::crystal::Crystal;
 use game_data::frame::{Message, Packet};
 use game_data::kits;
 use game_data::pipe;
@@ -42,11 +44,16 @@ pub fn watch(on_found: impl Fn(Value) -> bool) {
             let Ok(mut pipe) = OpenOptions::new().read(true).write(true).open(path) else {
                 continue;
             };
+            // New every time, as it needs the whole match.
+            let mut crystal = Crystal::default();
             // It ends when the game or ACT closes, and they can come back.
             let _ = pipe::listen(&mut pipe, |message| {
                 let Message::Packet(packet) = message else {
                     return;
                 };
+                if let Some(seen) = crystal.add(&packet) {
+                    running &= on_found(seen);
+                }
                 if let Some(found) = read(&packet, &duties, &mut duty) {
                     running &= on_found(found);
                 }
