@@ -241,7 +241,7 @@ const fromLog = (
  * Going up reads the logs again. Scores from the results screen stay, and their
  * matches only get the new replay and details.
  */
-export const READER_VERSION = 7;
+export const READER_VERSION = 8;
 /** Older ones worked out the crystal and who won, which could be wrong. */
 const PROVEN_SINCE = 7;
 

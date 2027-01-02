@@ -11,11 +11,14 @@ use std::path::{Path, PathBuf};
 const BATCH: usize = 1 << 20;
 const BUFFER: usize = 1 << 18;
 
-/// The lines packages/pvp-log reads. The chat is the biggest one it doesn't.
+/// The lines packages/pvp-log reads. `is_read` has the ones from the chat.
 const KINDS: [&[u8]; 21] = [
     b"01", b"02", b"03", b"04", b"20", b"21", b"22", b"23", b"24", b"25", b"26", b"29", b"30",
     b"33", b"37", b"38", b"39", b"261", b"264", b"270", b"271",
 ];
+
+/// What the game says about rewards. The Series EXP tells who won.
+const REWARDS: [&str; 2] = ["0040", "0840"];
 
 const MATCH_START: &str = "40000001";
 const MATCH_END: &str = "40000002";
@@ -147,6 +150,14 @@ fn field(line: &[u8], index: usize) -> &str {
         .unwrap_or_default()
 }
 
+/// People's own messages are left out.
+fn is_read(line: &[u8]) -> bool {
+    match kind(line) {
+        b"00" => REWARDS.contains(&field(line, 2)),
+        kind => KINDS.contains(&kind),
+    }
+}
+
 fn is_arena(line: &[u8], arenas: &HashSet<u32>) -> bool {
     u32::from_str_radix(field(line, 2), 16).is_ok_and(|id| arenas.contains(&id))
 }
@@ -207,7 +218,7 @@ pub fn read_visit(folder: &Path, name: &str, from: u64, to: u64) -> io::Result<V
     file.take(to.saturating_sub(from)).read_to_end(&mut text)?;
     Ok(text
         .split_inclusive(|&c| c == b'\n')
-        .filter(|line| KINDS.contains(&kind(line)))
+        .filter(|line| is_read(line))
         .flatten()
         .copied()
         .collect())
@@ -301,7 +312,7 @@ impl Open {
             self.in_arena = is_arena(line, arenas);
             return true;
         }
-        kind == b"02" || (self.in_arena && KINDS.contains(&kind))
+        kind == b"02" || (self.in_arena && is_read(line))
     }
 }
 
@@ -325,14 +336,14 @@ mod tests {
         write("Network_30300_20261224.log", "02|t|old|\n")?;
         write(
             "Network_30307_20261225.log",
-            "02|t|me|\n00|t|chat|\n01|t|408|\n21|t|hit|\n33|t|x|40000002|\n25|t|late|\n01|t|81|\n00|t|after|\n",
+            "02|t|me|\n00|t|chat|\n01|t|408|\n21|t|hit|\n33|t|x|40000002|\n00|t|0840||900|\n25|t|late|\n01|t|81|\n00|t|0840||after|\n",
         )?;
         write("Network_30200_20261226.log", "02|t|new|\n01|t|4")?;
 
         let mut logs = Logs::new(folder.clone(), "Network_30307_20261225.log", 0)?;
         assert_eq!(
             logs.read()?.text,
-            "02|t|me|\n01|t|408|\n21|t|hit|\n33|t|x|40000002|\n25|t|late|\n01|t|81|\n"
+            "02|t|me|\n01|t|408|\n21|t|hit|\n33|t|x|40000002|\n00|t|0840||900|\n25|t|late|\n01|t|81|\n"
         );
         assert_eq!(
             list(&folder),
@@ -350,7 +361,7 @@ mod tests {
         assert_eq!(visit.player, "02|t|me|\n");
         assert_eq!(
             read_visit(&folder, name, visit.from, visit.to)?,
-            b"01|t|408|\n21|t|hit|\n33|t|x|40000002|\n25|t|late|\n01|t|81|\n"
+            b"01|t|408|\n21|t|hit|\n33|t|x|40000002|\n00|t|0840||900|\n25|t|late|\n01|t|81|\n"
         );
         let open = find_visits(&folder, "Network_30200_20261226.log")?;
         assert_eq!((open.visits.len(), open.rest), (0, 10));
